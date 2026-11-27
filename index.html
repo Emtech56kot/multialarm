@@ -1,420 +1,1753 @@
 <!DOCTYPE html>
-<html lang="es" class="light">
+<html lang="es" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MultiAlarma Hospitalaria — Gestor de Turnos y Recordatorios</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter & JetBrains Mono para el reloj -->
+    <title>MultiAlarma Hospitalaria — Cronógrafo Neón OLED</title>
+
+    <!-- Tipografías: Bricolage Grotesque, Plus Jakarta Sans & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    animation: {
-                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-                        'ring': 'ring 0.6s ease-in-out infinite',
-                    },
-                    keyframes: {
-                        ring: {
-                            '0%, 100%': { transform: 'rotate(0deg)' },
-                            '25%': { transform: 'rotate(12deg)' },
-                            '75%': { transform: 'rotate(-12deg)' },
-                        }
-                    }
-                }
-            }
-        }
-    </script>
     <style>
-        /* Ajustes sutiles de scroll y transiciones */
+        /* ==========================================================================
+           1. TOKENS MINIMALISTAS Y NEÓN SOBRE NEGRO PURO OLED (#000000)
+           ========================================================================== */
+        :root {
+            color-scheme: light;
+            --font-display: 'Bricolage Grotesque', sans-serif;
+            --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+
+            --bg-canvas: #fafafa;
+            --bg-surface: #ffffff;
+            --bg-elevated: #f4f4f5;
+            --bg-input: #f4f4f5;
+
+            --text-primary: #09090b;
+            --text-secondary: #52525b;
+            --text-muted: #a1a1aa;
+
+            --neon-cyan: #00b49c;
+            --neon-emerald: #00b362;
+            --neon-magenta: #e11d74;
+            --neon-amber: #d97706;
+            --neon-violet: #7c3aed;
+            --neon-blue: #0284c7;
+
+            --accent: var(--neon-cyan);
+            --accent-contrast: #ffffff;
+            --border: #e4e4e7;
+            --border-strong: #d4d4d8;
+            --neon-glow-strength: 0;
+            --radius: 10px;
+        }
+
+        html.dark {
+            color-scheme: dark;
+
+            /* Negro Puro OLED */
+            --bg-canvas: #000000;
+            --bg-surface: #08080a;
+            --bg-elevated: #0c0c0f;
+            --bg-input: #0e0e12;
+
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-muted: #52525b;
+
+            /* Paleta Neón Luminosa */
+            --neon-cyan: #00f5d4;
+            --neon-emerald: #00ff87;
+            --neon-magenta: #ff2a85;
+            --neon-amber: #ffb703;
+            --neon-violet: #a855f7;
+            --neon-blue: #38bdf8;
+
+            --accent: var(--neon-cyan);
+            --accent-contrast: #000000;
+            --border: #1d1d22;
+            --border-strong: #2c2c34;
+            --neon-glow-strength: 1;
+        }
+
+        /* ==========================================================================
+           2. RESET Y BASE
+           ========================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            font-family: var(--font-sans);
+            font-size: 16px;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            min-height: 100vh;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            line-height: 1.5;
+            overflow-x: hidden;
+        }
+
+        ::selection {
+            background-color: var(--neon-cyan);
+            color: #000000;
+        }
+
+        button, input, select, textarea {
+            font-family: inherit;
+            color: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            background: none;
+            border: none;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
         ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
+            width: 6px;
+            height: 6px;
         }
         ::-webkit-scrollbar-track {
-            background: transparent;
+            background: var(--bg-canvas);
         }
         ::-webkit-scrollbar-thumb {
-            background: rgba(148, 163, 184, 0.4);
-            border-radius: 9999px;
+            background: var(--border-strong);
+            border-radius: 999px;
         }
-        ::-webkit-scrollbar-thumb:hover {
-            background: rgba(148, 163, 184, 0.7);
+
+        /* ==========================================================================
+           3. CABECERA MINIMALISTA CON DETALLE NEÓN
+           ========================================================================== */
+        .container {
+            width: 100%;
+            max-width: 1180px;
+            margin-inline: auto;
+            padding-inline: clamp(1rem, 3vw, 2rem);
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background-color: color-mix(in srgb, var(--bg-canvas) 86%, transparent);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .header-inner {
+            height: 3.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 1.05rem;
+            letter-spacing: -0.02em;
+        }
+
+        .brand-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--neon-cyan);
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        .brand span.muted {
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .tool-btn {
+            height: 2rem;
+            padding-inline: 0.65rem;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: 0.75rem;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+        }
+
+        .tool-btn:hover {
+            border-color: var(--neon-cyan);
+            color: var(--text-primary);
+            box-shadow: 0 0 12px color-mix(in srgb, var(--neon-cyan) 22%, transparent);
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: var(--neon-amber);
+        }
+
+        .status-dot.ready {
+            background-color: var(--neon-emerald);
+            box-shadow: 0 0 8px var(--neon-emerald);
+        }
+
+        /* ==========================================================================
+           4. CRONÓGRAFO NEÓN TÁCTIL + PANEL DE PRÓXIMA ALARMA CRÍTICA
+           ========================================================================== */
+        .clock-section {
+            padding-block: clamp(1.5rem, 3.5vw, 2.5rem);
+            border-bottom: 1px solid var(--border);
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.75rem;
+            align-items: center;
+        }
+
+        @media (min-width: 900px) {
+            .clock-section {
+                grid-template-columns: 1.25fr 0.75fr;
+            }
+        }
+
+        .chrono-cluster {
+            display: flex;
+            align-items: center;
+            gap: clamp(1.25rem, 3vw, 2.1rem);
+            flex-wrap: wrap;
+        }
+
+        /* Dial SVG Neón Interactivo */
+        .dial-wrapper {
+            position: relative;
+            width: 158px;
+            height: 158px;
+            flex-shrink: 0;
+            user-select: none;
+            touch-action: none;
+            cursor: grab;
+        }
+
+        .dial-wrapper:active {
+            cursor: grabbing;
+        }
+
+        .dial-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            overflow: visible;
+        }
+
+        .dial-ring {
+            fill: var(--bg-surface);
+            stroke: var(--border-strong);
+            stroke-width: 1.25;
+            transition: stroke 160ms ease;
+        }
+
+        .dial-progress-arc {
+            fill: none;
+            stroke: var(--neon-cyan);
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            opacity: 0.75;
+            filter: drop-shadow(0 0 5px var(--neon-cyan));
+            transition: opacity 160ms ease;
+        }
+
+        .dial-wrapper:hover .dial-ring,
+        .dial-wrapper.dragging .dial-ring {
+            stroke: color-mix(in srgb, var(--neon-cyan) 55%, var(--border-strong));
+        }
+
+        .dial-tick {
+            stroke: var(--text-muted);
+            stroke-width: 1.15;
+            stroke-linecap: round;
+        }
+
+        .dial-tick.major {
+            stroke: var(--text-secondary);
+            stroke-width: 1.75;
+        }
+
+        .dial-label {
+            fill: var(--text-muted);
+            font-family: var(--font-mono);
+            font-size: 8.5px;
+            font-weight: 600;
+            text-anchor: middle;
+            dominant-baseline: central;
+        }
+
+        .dial-hand {
+            stroke: var(--neon-cyan);
+            stroke-width: 2.4;
+            stroke-linecap: round;
+            filter: drop-shadow(0 0 6px var(--neon-cyan));
+            transition: stroke 150ms ease;
+        }
+
+        .dial-knob {
+            fill: #000000;
+            stroke: var(--neon-cyan);
+            stroke-width: 2.5;
+            filter: drop-shadow(0 0 7px var(--neon-cyan));
+            transition: r 150ms ease;
+        }
+
+        .dial-wrapper:hover .dial-knob,
+        .dial-wrapper.dragging .dial-knob {
+            r: 7.2;
+        }
+
+        .dial-center-dot {
+            fill: var(--neon-cyan);
+            filter: drop-shadow(0 0 5px var(--neon-cyan));
+        }
+
+        .dial-ampm-pill {
+            position: absolute;
+            bottom: 29px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: var(--font-mono);
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            padding: 1px 7px;
+            border-radius: 5px;
+            border: 1px solid var(--border-strong);
+            background-color: var(--bg-canvas);
+            color: var(--text-secondary);
+            z-index: 2;
+            transition: all 140ms ease;
+        }
+
+        .dial-ampm-pill:hover {
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+            box-shadow: 0 0 10px color-mix(in srgb, var(--neon-cyan) 30%, transparent);
+        }
+
+        .clock-readout {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .clock-mode-row {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            min-height: 1.5rem;
+        }
+
+        .mode-tag {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+        }
+
+        .mode-tag.scrubbing {
+            color: var(--neon-cyan);
+            font-weight: 700;
+            text-shadow: 0 0 10px color-mix(in srgb, var(--neon-cyan) 50%, transparent);
+        }
+
+        .reset-live-btn {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            padding: 0.18rem 0.55rem;
+            border-radius: 5px;
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            box-shadow: 0 0 10px color-mix(in srgb, var(--neon-cyan) 22%, transparent);
+            display: none;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .reset-live-btn.visible {
+            display: inline-flex;
+        }
+
+        .clock-time {
+            font-family: var(--font-mono);
+            font-size: clamp(2.65rem, 5.5vw, 4.4rem);
+            font-weight: 700;
+            line-height: 0.95;
+            letter-spacing: -0.04em;
+            color: var(--text-primary);
+            text-shadow: 0 0 26px color-mix(in srgb, var(--neon-cyan) 18%, transparent);
+            transition: color 150ms ease, text-shadow 150ms ease;
+        }
+
+        .clock-time.scrubbing {
+            color: var(--neon-cyan);
+            text-shadow: 0 0 22px color-mix(in srgb, var(--neon-cyan) 48%, transparent);
+        }
+
+        .clock-date {
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            text-transform: capitalize;
+        }
+
+        .clock-hint {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            margin-top: 0.1rem;
+        }
+
+        /* Panel Próxima Alarma Crítica con Halo Neón */
+        .next-panel {
+            --next-neon: var(--neon-cyan);
+            position: relative;
+            border: 1px solid color-mix(in srgb, var(--next-neon) 38%, var(--border));
+            border-radius: var(--radius);
+            background-color: var(--bg-surface);
+            padding: 1.15rem 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            box-shadow: 0 0 24px -8px color-mix(in srgb, var(--next-neon) 35%, transparent);
+            transition: border-color 220ms ease, box-shadow 220ms ease;
+        }
+
+        .next-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+        }
+
+        .next-countdown-pill {
+            color: var(--next-neon);
+            font-weight: 700;
+            text-shadow: 0 0 10px color-mix(in srgb, var(--next-neon) 45%, transparent);
+        }
+
+        .next-hospital-row {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-family: var(--font-display);
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+        }
+
+        .hosp-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .next-title {
+            font-family: var(--font-display);
+            font-size: 1.06rem;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+
+        .next-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-top: 0.45rem;
+            padding-top: 0.65rem;
+            border-top: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        .counters-inline {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .counters-inline span strong {
+            color: var(--text-primary);
+            font-weight: 700;
+        }
+
+        .streak-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            color: var(--neon-amber);
+            font-weight: 700;
+            text-shadow: 0 0 10px color-mix(in srgb, var(--neon-amber) 45%, transparent);
+        }
+
+        /* ==========================================================================
+           5. GRID DE TRABAJO (FORMULARIO + PAD MUSICAL + LISTA NEÓN)
+           ========================================================================== */
+        .main-grid {
+            padding-block: clamp(1.5rem, 3vw, 2.5rem) 4rem;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: clamp(2rem, 4vw, 3rem);
+            align-items: start;
+        }
+
+        @media (min-width: 960px) {
+            .main-grid {
+                grid-template-columns: 380px 1fr;
+            }
+        }
+
+        .form-box {
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background-color: var(--bg-surface);
+            padding: 1.25rem;
+        }
+
+        @media (min-width: 960px) {
+            .form-box {
+                position: sticky;
+                top: 4.75rem;
+            }
+        }
+
+        .form-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .form-head h2 {
+            font-family: var(--font-display);
+            font-size: 0.98rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .form-fields {
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .field label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .input {
+            width: 100%;
+            height: 2.35rem;
+            padding-inline: 0.7rem;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-input);
+            font-size: 0.84rem;
+            color: var(--text-primary);
+            transition: border-color 150ms ease, box-shadow 150ms ease;
+        }
+
+        textarea.input {
+            height: auto;
+            padding-block: 0.55rem;
+            resize: vertical;
+            line-height: 1.45;
+        }
+
+        .input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .input:focus {
+            outline: none;
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--neon-cyan) 16%, transparent);
+        }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.65rem;
+        }
+
+        .quick-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.3rem;
+        }
+
+        .tag-btn {
+            font-size: 0.7rem;
+            padding: 0.2rem 0.48rem;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            transition: all 140ms ease;
+        }
+
+        .tag-btn:hover {
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+        }
+
+        .swatches {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 0.2rem;
+        }
+
+        .swatch-group {
+            display: flex;
+            gap: 0.45rem;
+        }
+
+        .swatch {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            opacity: 0.65;
+            transition: transform 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+        }
+
+        .swatch:hover {
+            opacity: 1;
+            transform: scale(1.15);
+        }
+
+        .swatch.selected {
+            opacity: 1;
+            transform: scale(1.25);
+            box-shadow: 0 0 0 2px var(--bg-surface), 0 0 12px currentColor;
+        }
+
+        .sound-picker {
+            display: flex;
+            gap: 0.35rem;
+        }
+
+        .sound-test {
+            width: 2.35rem;
+            height: 2.35rem;
+            flex-shrink: 0;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-input);
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+            transition: all 140ms ease;
+        }
+
+        .sound-test:hover {
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+            box-shadow: 0 0 10px color-mix(in srgb, var(--neon-cyan) 25%, transparent);
+        }
+
+        /* ==========================================================================
+           6. PAD MUSICAL TÁCTIL NEÓN (6 TECLAS LUMINOSAS)
+           ========================================================================== */
+        .melody-composer {
+            display: none;
+            flex-direction: column;
+            gap: 0.55rem;
+            padding: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid color-mix(in srgb, var(--neon-cyan) 35%, var(--border));
+            background-color: var(--bg-canvas);
+        }
+
+        .melody-composer.open {
+            display: flex;
+        }
+
+        .composer-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--text-secondary);
+        }
+
+        .piano-keys {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.32rem;
+        }
+
+        .key-pad {
+            --key-color: var(--neon-cyan);
+            height: 2.75rem;
+            border-radius: 6px;
+            border: 1px solid color-mix(in srgb, var(--key-color) 40%, var(--border-strong));
+            background-color: var(--bg-surface);
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--key-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 80ms ease, background-color 120ms ease, box-shadow 120ms ease;
+        }
+
+        .key-pad:hover {
+            border-color: var(--key-color);
+            box-shadow: 0 0 10px color-mix(in srgb, var(--key-color) 30%, transparent);
+        }
+
+        .key-pad:active,
+        .key-pad.hit {
+            transform: scale(0.93);
+            background-color: var(--key-color);
+            color: #000000;
+            box-shadow: 0 0 18px var(--key-color);
+        }
+
+        .seq-display {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
+            min-height: 1.5rem;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+        }
+
+        .seq-notes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem;
+        }
+
+        .seq-chip {
+            padding: 0.08rem 0.38rem;
+            border-radius: 4px;
+            border: 1px solid color-mix(in srgb, var(--neon-cyan) 45%, transparent);
+            background-color: color-mix(in srgb, var(--neon-cyan) 12%, transparent);
+            color: var(--neon-cyan);
+        }
+
+        .clear-seq-btn {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            text-decoration: underline;
+            flex-shrink: 0;
+        }
+
+        .clear-seq-btn:hover {
+            color: var(--neon-magenta);
+        }
+
+        /* ==========================================================================
+           7. MODO GUARDIA Y BOTÓN PRINCIPAL NEÓN
+           ========================================================================== */
+        .guard-toggle-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.65rem 0.75rem;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-input);
+            cursor: pointer;
+            transition: border-color 150ms ease;
+        }
+
+        .guard-toggle-box:hover {
+            border-color: var(--neon-amber);
+        }
+
+        .guard-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.1rem;
+        }
+
+        .guard-title {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .guard-sub {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+        }
+
+        .guard-check {
+            width: 1rem;
+            height: 1rem;
+            accent-color: var(--neon-amber);
+            cursor: pointer;
+        }
+
+        .submit-btn {
+            margin-top: 0.2rem;
+            height: 2.55rem;
+            width: 100%;
+            border-radius: 7px;
+            background-color: var(--neon-cyan);
+            color: #000000;
+            font-family: var(--font-display);
+            font-size: 0.88rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            box-shadow: 0 0 18px color-mix(in srgb, var(--neon-cyan) 32%, transparent);
+            transition: transform 120ms ease, box-shadow 150ms ease, filter 150ms ease;
+        }
+
+        .submit-btn:hover {
+            filter: brightness(1.06);
+            box-shadow: 0 0 24px color-mix(in srgb, var(--neon-cyan) 48%, transparent);
+        }
+
+        .submit-btn:active {
+            transform: scale(0.99);
+        }
+
+        /* ==========================================================================
+           8. FILTROS Y TARJETAS MAGNÉTICAS CON HALO NEÓN POR HOSPITAL
+           ========================================================================== */
+        .list-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 1rem;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0.25rem;
+        }
+
+        .tab {
+            padding: 0.35rem 0.68rem;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            border: 1px solid transparent;
+            transition: all 140ms ease;
+        }
+
+        .tab:hover {
+            color: var(--text-primary);
+        }
+
+        .tab.active {
+            background-color: var(--bg-surface);
+            color: var(--neon-cyan);
+            border-color: color-mix(in srgb, var(--neon-cyan) 45%, var(--border));
+            box-shadow: 0 0 12px color-mix(in srgb, var(--neon-cyan) 15%, transparent);
+        }
+
+        .hosp-select {
+            height: 2rem;
+            padding-inline: 0.65rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-surface);
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+
+        .hosp-select:focus {
+            outline: none;
+            border-color: var(--neon-cyan);
+            color: var(--text-primary);
+        }
+
+        .alarm-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
+        }
+
+        .alarm-card {
+            --card-neon: var(--neon-cyan);
+            --mx: 50%;
+            --my: 50%;
+            position: relative;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background-color: var(--bg-surface);
+            padding: 1rem 1.15rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            overflow: hidden;
+            transition: border-color 180ms ease, box-shadow 180ms ease, opacity 150ms ease;
+        }
+
+        /* Halo magnético neón del hospital que sigue el puntero */
+        .alarm-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(290px circle at var(--mx) var(--my), color-mix(in srgb, var(--card-neon) 14%, transparent), transparent 70%);
+            opacity: 0;
+            transition: opacity 220ms ease;
+            pointer-events: none;
+        }
+
+        .alarm-card:hover::before {
+            opacity: 1;
+        }
+
+        .alarm-card:hover {
+            border-color: color-mix(in srgb, var(--card-neon) 55%, var(--border));
+            box-shadow: 0 0 22px -10px color-mix(in srgb, var(--card-neon) 45%, transparent);
+        }
+
+        @media (min-width: 600px) {
+            .alarm-card {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                gap: 1.25rem;
+            }
+        }
+
+        .alarm-card.is-completed {
+            opacity: 0.42;
+        }
+
+        .alarm-card.is-paused {
+            opacity: 0.65;
+        }
+
+        .card-info {
+            position: relative;
+            z-index: 1;
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+
+        .card-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.76rem;
+        }
+
+        .card-hospital {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.42rem;
+            font-family: var(--font-display);
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .card-countdown {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            padding: 0.1rem 0.45rem;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .card-countdown.soon {
+            color: var(--neon-emerald);
+            border-color: color-mix(in srgb, var(--neon-emerald) 45%, transparent);
+            text-shadow: 0 0 8px color-mix(in srgb, var(--neon-emerald) 35%, transparent);
+        }
+
+        .card-countdown.now {
+            color: var(--neon-magenta);
+            border-color: var(--neon-magenta);
+            box-shadow: 0 0 10px color-mix(in srgb, var(--neon-magenta) 35%, transparent);
+        }
+
+        .card-badge-mini {
+            font-family: var(--font-mono);
+            font-size: 0.66rem;
+            color: var(--text-muted);
+        }
+
+        .card-badge-mini.guard {
+            color: var(--neon-amber);
+        }
+
+        .card-title {
+            font-size: 0.96rem;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .card-title.done {
+            text-decoration: line-through;
+            color: var(--text-secondary);
+        }
+
+        .card-notes {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+            max-width: 60ch;
+        }
+
+        .card-right {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding-top: 0.65rem;
+            border-top: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        @media (min-width: 600px) {
+            .card-right {
+                flex-direction: column;
+                align-items: flex-end;
+                padding-top: 0;
+                border-top: none;
+            }
+        }
+
+        .card-time-wrap {
+            text-align: left;
+        }
+
+        @media (min-width: 600px) {
+            .card-time-wrap {
+                text-align: right;
+            }
+        }
+
+        .card-hour {
+            font-family: var(--font-mono);
+            font-size: 1.38rem;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: -0.03em;
+        }
+
+        .card-date {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            margin-top: 0.22rem;
+            text-transform: uppercase;
+        }
+
+        .card-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.32rem;
+        }
+
+        .toggle {
+            width: 2.2rem;
+            height: 1.22rem;
+            border-radius: 999px;
+            background-color: var(--border-strong);
+            padding: 2px;
+            transition: background-color 160ms ease, box-shadow 160ms ease;
+        }
+
+        .toggle.on {
+            background-color: var(--neon-emerald);
+            box-shadow: 0 0 12px color-mix(in srgb, var(--neon-emerald) 45%, transparent);
+        }
+
+        .toggle-knob {
+            display: block;
+            width: calc(1.22rem - 4px);
+            height: calc(1.22rem - 4px);
+            border-radius: 50%;
+            background-color: #000000;
+            transition: transform 160ms ease;
+        }
+
+        .toggle:not(.on) .toggle-knob {
+            background-color: #fafafa;
+        }
+
+        .toggle.on .toggle-knob {
+            transform: translateX(0.98rem);
+        }
+
+        .act-btn {
+            width: 1.82rem;
+            height: 1.82rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+            transition: all 140ms ease;
+        }
+
+        .act-btn:hover {
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+        }
+
+        .act-btn.done-btn:hover {
+            border-color: var(--neon-emerald);
+            color: var(--neon-emerald);
+        }
+
+        .act-btn.del:hover {
+            border-color: var(--neon-magenta);
+            color: var(--neon-magenta);
+        }
+
+        .empty-box {
+            border: 1px dashed var(--border-strong);
+            border-radius: var(--radius);
+            padding: 3rem 1.5rem;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+
+        /* ==========================================================================
+           9. MODAL DE ALARMA CON BORDE NEÓN PULSANTE + SIMON SAYS
+           ========================================================================== */
+        @keyframes neon-pulse-border {
+            0%, 100% {
+                border-color: var(--neon-magenta);
+                box-shadow: 0 0 26px color-mix(in srgb, var(--neon-magenta) 45%, transparent);
+            }
+            50% {
+                border-color: var(--neon-cyan);
+                box-shadow: 0 0 36px color-mix(in srgb, var(--neon-cyan) 50%, transparent);
+            }
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background-color: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(12px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 450px;
+            background-color: var(--bg-canvas);
+            border: 1.5px solid var(--neon-magenta);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.1rem;
+            animation: neon-pulse-border 1.8s infinite ease-in-out;
+        }
+
+        .modal-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 0.85rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .modal-alert-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--neon-magenta);
+            text-shadow: 0 0 10px color-mix(in srgb, var(--neon-magenta) 50%, transparent);
+        }
+
+        .modal-clock {
+            font-family: var(--font-mono);
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 14px color-mix(in srgb, var(--neon-cyan) 40%, transparent);
+        }
+
+        .modal-title {
+            font-family: var(--font-display);
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: 1.25;
+        }
+
+        .modal-notes {
+            font-size: 0.84rem;
+            color: var(--text-secondary);
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            background-color: var(--bg-surface);
+            white-space: pre-line;
+        }
+
+        /* Desafío Cognitivo Simon Says Neón */
+        .guard-challenge {
+            display: none;
+            flex-direction: column;
+            gap: 0.75rem;
+            padding: 0.9rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-strong);
+            background-color: var(--bg-surface);
+        }
+
+        .guard-challenge.active {
+            display: flex;
+        }
+
+        .challenge-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+        }
+
+        .challenge-status {
+            color: var(--neon-amber);
+            font-weight: 700;
+        }
+
+        .challenge-status.unlocked {
+            color: var(--neon-emerald);
+            text-shadow: 0 0 10px color-mix(in srgb, var(--neon-emerald) 45%, transparent);
+        }
+
+        .simon-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.55rem;
+        }
+
+        .simon-pad {
+            height: 3.35rem;
+            border-radius: 7px;
+            border: 1.5px solid var(--border-strong);
+            opacity: 0.28;
+            transition: opacity 110ms ease, transform 90ms ease, box-shadow 110ms ease;
+        }
+
+        .simon-pad[data-pad="0"] { background-color: #00f5d4; color: #00f5d4; border-color: #00f5d4; }
+        .simon-pad[data-pad="1"] { background-color: #38bdf8; color: #38bdf8; border-color: #38bdf8; }
+        .simon-pad[data-pad="2"] { background-color: #ffb703; color: #ffb703; border-color: #ffb703; }
+        .simon-pad[data-pad="3"] { background-color: #ff2a85; color: #ff2a85; border-color: #ff2a85; }
+
+        .simon-pad.lit,
+        .simon-pad:active {
+            opacity: 1;
+            transform: scale(0.95);
+            box-shadow: 0 0 22px currentColor;
+        }
+
+        .replay-seq-btn {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--text-secondary);
+            text-decoration: underline;
+        }
+
+        .modal-btns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.6rem;
+        }
+
+        .btn-snooze {
+            height: 2.55rem;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background-color: var(--bg-surface);
+            font-size: 0.82rem;
+            font-weight: 600;
+            transition: border-color 140ms ease;
+        }
+
+        .btn-snooze:hover {
+            border-color: var(--neon-amber);
+            color: var(--neon-amber);
+        }
+
+        .btn-done {
+            height: 2.55rem;
+            border-radius: 7px;
+            background-color: var(--neon-emerald);
+            color: #000000;
+            font-family: var(--font-display);
+            font-size: 0.86rem;
+            font-weight: 700;
+            box-shadow: 0 0 18px color-mix(in srgb, var(--neon-emerald) 38%, transparent);
+            transition: opacity 150ms ease;
+        }
+
+        .btn-done:disabled {
+            opacity: 0.22;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .btn-quiet {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: center;
+            padding-top: 0.2rem;
+        }
+
+        .btn-quiet:hover:not(:disabled) {
+            color: var(--text-primary);
+        }
+
+        .btn-quiet:disabled {
+            opacity: 0.22;
+            cursor: not-allowed;
+        }
+
+        /* ==========================================================================
+           10. EXPLOSIÓN DE PARTÍCULAS NEÓN Y TOASTS
+           ========================================================================== */
+        .particle {
+            position: fixed;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 120;
+            box-shadow: 0 0 10px currentColor;
+            animation: particle-fly 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes particle-fly {
+            0% {
+                opacity: 1;
+                transform: translate(0, 0) scale(1.1);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(var(--dx), var(--dy)) scale(0.15);
+            }
+        }
+
+        .toasts {
+            position: fixed;
+            bottom: 1.25rem;
+            right: 1.25rem;
+            z-index: 90;
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            pointer-events: none;
+        }
+
+        .toast {
+            padding: 0.6rem 0.95rem;
+            border-radius: 7px;
+            border: 1px solid color-mix(in srgb, var(--neon-cyan) 40%, var(--border-strong));
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            font-size: 0.78rem;
+            font-weight: 500;
+            box-shadow: 0 0 16px color-mix(in srgb, var(--neon-cyan) 18%, transparent);
+            opacity: 0;
+            transform: translateY(6px);
+            transition: all 180ms ease;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
         }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 selection:bg-teal-500 selection:text-white">
+<body>
 
-    <!-- Banner Superior de Estado / Recomendación -->
-    <div id="infoBanner" class="bg-teal-700 dark:bg-teal-900 text-white px-4 py-2 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2 shadow-sm">
-        <div class="flex items-center gap-2">
-            <i data-lucide="info" class="w-4 h-4 shrink-0 text-teal-200"></i>
-            <span><strong>Recordatorio activo:</strong> Mantén esta pestaña abierta (puedes minimizar el navegador) para garantizar que el sonido de las alarmas se dispare a tiempo.</span>
-        </div>
-        <div class="flex items-center gap-2 ml-auto">
-            <button id="btnNotifPermission" onclick="requestNotificationPermission()" class="bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition">
-                <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
-                <span id="notifBtnText">Activar notificaciones</span>
-            </button>
-            <button onclick="document.getElementById('infoBanner').remove()" class="text-teal-200 hover:text-white p-1 rounded" title="Cerrar aviso">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-        </div>
-    </div>
-
-    <!-- Barra de Navegación Principal -->
-    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            <!-- Logo e Identidad -->
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center text-white shadow-md shadow-teal-500/20">
-                    <i data-lucide="activity" class="w-6 h-6"></i>
-                </div>
-                <div>
-                    <h1 class="font-bold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white leading-tight">
-                        MultiAlarma <span class="text-teal-600 dark:text-teal-400">Hospitalaria</span>
-                    </h1>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Control de correos, guardias y trámites clínicos</p>
-                </div>
+    <!-- CABECERA MINIMALISTA -->
+    <header class="header">
+        <div class="container header-inner">
+            <div class="brand">
+                <span class="brand-dot"></span>
+                <span>MultiAlarma <span class="muted">Hospitalaria</span></span>
             </div>
 
-            <!-- Controles Globales: Audio Unlock, Export/Import, Tema -->
-            <div class="flex items-center gap-2">
-                <button id="audioStatusBtn" onclick="unlockAudioContext(true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Haz clic para probar y habilitar el motor de audio">
-                    <span id="audioDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span id="audioStatusText" class="hidden md:inline">Probar Audio</span>
-                    <i data-lucide="volume-2" class="w-4 h-4 text-slate-600 dark:text-slate-300"></i>
+            <div class="toolbar">
+                <button id="btnNotifPermission" onclick="requestNotificationPermission()" class="tool-btn" title="Permiso de notificaciones">
+                    <i data-lucide="bell" style="width:13px; height:13px;"></i>
+                    <span id="notifBtnText">Notificar</span>
                 </button>
 
-                <button onclick="exportAlarms()" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="Exportar respaldo JSON">
-                    <i data-lucide="download" class="w-4 h-4"></i>
+                <button id="audioStatusBtn" onclick="unlockAudioContext(true)" class="tool-btn" title="Activar y probar audio">
+                    <span id="audioDot" class="status-dot"></span>
+                    <span id="audioStatusText">Audio</span>
                 </button>
 
-                <label class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer" title="Importar respaldo JSON">
-                    <i data-lucide="upload" class="w-4 h-4"></i>
-                    <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importAlarms(event)">
+                <button onclick="exportAlarms()" class="tool-btn" title="Exportar respaldo JSON">
+                    <i data-lucide="download" style="width:13px; height:13px;"></i>
+                </button>
+
+                <label class="tool-btn" style="cursor:pointer;" title="Importar respaldo JSON">
+                    <i data-lucide="upload" style="width:13px; height:13px;"></i>
+                    <input type="file" id="importFileInput" accept=".json" style="display:none;" onchange="importAlarms(event)">
                 </label>
 
-                <button onclick="toggleTheme()" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="Cambiar tema claro/oscuro">
-                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
-                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                <button onclick="toggleTheme()" class="tool-btn" title="Alternar negro OLED / claro">
+                    <i id="themeIcon" data-lucide="sun" style="width:13px; height:13px;"></i>
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- Contenedor Principal -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <main class="container">
 
-        <!-- Tarjeta Hero: Reloj Digital en Tiempo Real + Resumen Rápido -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            <!-- Reloj Digital -->
-            <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between relative overflow-hidden">
-                <div class="absolute -right-8 -top-8 w-40 h-40 bg-teal-500/5 dark:bg-teal-400/5 rounded-full pointer-events-none"></div>
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 px-2.5 py-1 rounded-full">
-                        <span class="w-1.5 h-1.5 rounded-full bg-teal-500 animate-ping"></span>
-                        Hora Local Sincronizada
-                    </span>
-                    <span id="nextAlarmBadge" class="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                        Sin alarmas próximas
-                    </span>
+        <!-- CRONÓGRAFO NEÓN TÁCTIL + PRÓXIMA ALARMA CRÍTICA -->
+        <section class="clock-section" aria-label="Cronógrafo neón interactivo y próxima alarma">
+            <div class="chrono-cluster">
+                <!-- Dial Circular Neón Arrastrable -->
+                <div id="chronoDial" class="dial-wrapper" title="Arrastra la manecilla cian para fijar la hora en el formulario">
+                    <svg class="dial-svg" viewBox="0 0 160 160">
+                        <circle class="dial-ring" cx="80" cy="80" r="74"></circle>
+                        <path id="dialProgressArc" class="dial-progress-arc" d=""></path>
+                        <g id="dialMarksGroup"></g>
+                        <line id="dialHand" class="dial-hand" x1="80" y1="80" x2="80" y2="24"></line>
+                        <circle id="dialKnob" class="dial-knob" cx="80" cy="24" r="5.5"></circle>
+                        <circle class="dial-center-dot" cx="80" cy="80" r="3.8"></circle>
+                    </svg>
+                    <button type="button" id="dialAmPmBtn" onclick="toggleDialAmPm(event)" class="dial-ampm-pill" title="Alternar AM / PM">
+                        AM
+                    </button>
                 </div>
-                
-                <div class="my-1">
-                    <div id="liveClock" class="font-mono text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        00:00:00
+
+                <!-- Lectura Digital Monumental -->
+                <div class="clock-readout">
+                    <div class="clock-mode-row">
+                        <span id="clockModeLabel" class="mode-tag">Hora en vivo</span>
+                        <button type="button" id="resetLiveBtn" onclick="exitScrubMode()" class="reset-live-btn">
+                            <i data-lucide="rotate-ccw" style="width:11px; height:11px;"></i>
+                            <span>Volver a vivo</span>
+                        </button>
                     </div>
-                    <p id="liveDate" class="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-medium mt-1 capitalize">
-                        Cargando fecha...
-                    </p>
+                    <div id="liveClock" class="clock-time tabular-nums">00:00:00</div>
+                    <p id="liveDate" class="clock-date">Cargando fecha...</p>
+                    <p class="clock-hint">Arrastra el dial neón para programar la hora de tu alarma</p>
                 </div>
             </div>
 
-            <!-- Estadísticas Rápidas -->
-            <div class="lg:col-span-5 grid grid-cols-3 gap-3">
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                        <i data-lucide="calendar-clock" class="w-5 h-5"></i>
-                    </div>
-                    <div class="mt-4">
-                        <span id="statToday" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">0</span>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Para Hoy</p>
-                    </div>
+            <!-- Panel Lateral: Próxima Alarma Crítica + Racha -->
+            <div id="nextCriticalPanel" class="next-panel">
+                <div class="next-header">
+                    <span>Próxima alarma crítica</span>
+                    <span id="nextCriticalCountdown" class="next-countdown-pill tabular-nums">—</span>
                 </div>
-
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-                    <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                        <i data-lucide="bell" class="w-5 h-5"></i>
-                    </div>
-                    <div class="mt-4">
-                        <span id="statActive" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">0</span>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Activas</p>
-                    </div>
+                <div class="next-hospital-row">
+                    <span id="nextCriticalDot" class="hosp-dot" style="background-color: var(--text-muted);"></span>
+                    <span id="nextCriticalHospital">Sin pendientes</span>
                 </div>
-
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                    </div>
-                    <div class="mt-4">
-                        <span id="statDone" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">0</span>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Completadas</p>
+                <div id="nextCriticalTitle" class="next-title">No hay alarmas activas</div>
+                <div class="next-footer tabular-nums">
+                    <span id="nextCriticalMeta">—</span>
+                    <div class="counters-inline">
+                        <span>Hoy <strong id="statToday">0</strong></span>
+                        <span>Activas <strong id="statActive">0</strong></span>
+                        <span class="streak-pill" title="Tareas completadas hoy">
+                            <i data-lucide="flame" style="width:13px; height:13px;"></i>
+                            <span>Racha <strong id="statStreak">0</strong></span>
+                        </span>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- Layout de 2 Columnas: Formulario (Izquierda) + Lista de Multialarmas (Derecha) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- ESPACIO DE TRABAJO -->
+        <div class="main-grid">
 
-            <!-- COLUMNA IZQUIERDA: Formulario de Nueva / Editar Alarma -->
-            <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 id="formTitle" class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <i data-lucide="plus-circle" class="w-5 h-5 text-teal-600 dark:text-teal-400"></i>
-                        <span>Programar Alarma Hospitalaria</span>
-                    </h2>
-                    <button id="btnCancelEdit" onclick="resetForm()" class="hidden text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">
-                        Cancelar edición
+            <!-- FORMULARIO + PAD MUSICAL NEÓN + MODO GUARDIA -->
+            <aside class="form-box">
+                <div class="form-head">
+                    <h2 id="formTitle">Nueva Alarma</h2>
+                    <button id="btnCancelEdit" onclick="resetForm()" style="display:none; font-size:0.75rem; color:var(--neon-magenta); font-weight:600;">
+                        Cancelar
                     </button>
                 </div>
 
-                <form id="alarmForm" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                <form id="alarmForm" onsubmit="handleFormSubmit(event)" class="form-fields">
                     <input type="hidden" id="alarmId" value="">
 
-                    <!-- Hospital / Clínica + Selector de Color -->
-                    <div>
-                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                            Hospital o Clínica *
-                        </label>
-                        <div class="flex gap-2">
-                            <div class="relative flex-1">
-                                <input type="text" id="hospitalInput" required placeholder="Ej. Hospital General, Clínica San José..."
-                                    class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
-                            </div>
-                        </div>
-
-                        <!-- Sugerencias rápidas de hospitales -->
-                        <div id="hospitalQuickTags" class="flex flex-wrap gap-1.5 mt-2">
-                            <!-- Se llena dinámicamente con hospitales usados + sugerencias por defecto -->
-                        </div>
-
-                        <!-- Selector de etiqueta de color -->
-                        <div class="mt-2.5 flex items-center justify-between">
-                            <span class="text-xs text-slate-500 dark:text-slate-400">Color identificador:</span>
-                            <div id="colorPalette" class="flex items-center gap-1.5">
-                                <!-- Paleta generada por JS -->
-                            </div>
+                    <div class="field">
+                        <label for="hospitalInput">Hospital o clínica *</label>
+                        <input type="text" id="hospitalInput" required class="input" placeholder="Ej. Hospital General">
+                        <div id="hospitalQuickTags" class="quick-tags"></div>
+                        <div class="swatches">
+                            <span style="font-size:0.7rem; color:var(--text-muted);">Color neón</span>
+                            <div id="colorPalette" class="swatch-group"></div>
                         </div>
                     </div>
 
-                    <!-- Título de la tarea / correo -->
-                    <div>
-                        <label for="taskTitleInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                            Tarea / Motivo del Correo *
-                        </label>
-                        <input type="text" id="taskTitleInput" required placeholder="Ej. Enviar informe de laboratorio / Turno guardia"
-                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+                    <div class="field">
+                        <label for="taskTitleInput">Asunto del correo / turno *</label>
+                        <input type="text" id="taskTitleInput" required class="input" placeholder="Ej. Responder correo de Admisión">
                     </div>
 
-                    <!-- Fecha y Hora -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="dateInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                                Fecha *
-                            </label>
-                            <input type="date" id="dateInput" required
-                                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+                    <div class="row-2">
+                        <div class="field">
+                            <label for="dateInput">Fecha *</label>
+                            <input type="date" id="dateInput" required class="input tabular-nums">
                         </div>
-                        <div>
-                            <label for="timeInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                                Hora exacta *
-                            </label>
-                            <input type="time" id="timeInput" required
-                                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+                        <div class="field">
+                            <label for="timeInput">Hora *</label>
+                            <input type="time" id="timeInput" required class="input tabular-nums" oninput="syncDialFromTimeInput()">
                         </div>
                     </div>
 
-                    <!-- Anticipación / Repetición y Tono -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="advanceSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                                Recordatorio / Repetición
-                            </label>
-                            <select id="advanceSelect"
-                                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
-                                <option value="0">A la hora exacta</option>
+                    <div class="row-2">
+                        <div class="field">
+                            <label for="advanceSelect">Recordatorio</label>
+                            <select id="advanceSelect" class="input">
+                                <option value="0">Hora exacta</option>
                                 <option value="15">15 min antes</option>
                                 <option value="30">30 min antes</option>
                                 <option value="60">1 hora antes</option>
-                                <option value="daily">Repetir cada día</option>
+                                <option value="daily">Cada día</option>
                             </select>
                         </div>
 
-                        <div>
-                            <label for="soundSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                                Tono de Alarma
-                            </label>
-                            <div class="flex gap-1.5">
-                                <select id="soundSelect"
-                                    class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+                        <div class="field">
+                            <label for="soundSelect">Tono</label>
+                            <div class="sound-picker">
+                                <select id="soundSelect" class="input" onchange="handleSoundSelectChange()">
                                     <option value="medical">Campana Médica</option>
                                     <option value="urgent">Pulso Urgente</option>
                                     <option value="soft">Tono Suave</option>
+                                    <option value="custom">Melodía Propia</option>
                                 </select>
-                                <button type="button" onclick="previewSelectedSound()" class="px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950 text-teal-600 dark:text-teal-400 transition shrink-0" title="Probar sonido">
-                                    <i data-lucide="play" class="w-4 h-4"></i>
+                                <button type="button" onclick="previewSelectedSound()" class="sound-test" title="Probar tono">
+                                    <i data-lucide="play" style="width:13px; height:13px;"></i>
                                 </button>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Notas adicionales (detalles del correo) -->
-                    <div>
-                        <label for="notesInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                            Detalles del Correo / Notas (Opcional)
-                        </label>
-                        <textarea id="notesInput" rows="3" placeholder="Pega aquí el remitente, número de expediente, piso o instrucciones del correo..."
-                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 dark:text-white resize-none"></textarea>
+                    <!-- Mini Pad Musical Táctil de 6 Teclas Luminosas -->
+                    <div id="melodyComposer" class="melody-composer">
+                        <div class="composer-head">
+                            <span>Toca hasta 8 notas</span>
+                            <button type="button" onclick="clearCustomMelody()" class="clear-seq-btn">Borrar notas</button>
+                        </div>
+                        <div class="piano-keys">
+                            <button type="button" class="key-pad" style="--key-color:#00f5d4" data-note="C5" onclick="hitComposerNote('C5', this)">Do</button>
+                            <button type="button" class="key-pad" style="--key-color:#38bdf8" data-note="D5" onclick="hitComposerNote('D5', this)">Re</button>
+                            <button type="button" class="key-pad" style="--key-color:#00ff87" data-note="E5" onclick="hitComposerNote('E5', this)">Mi</button>
+                            <button type="button" class="key-pad" style="--key-color:#ffb703" data-note="G5" onclick="hitComposerNote('G5', this)">Sol</button>
+                            <button type="button" class="key-pad" style="--key-color:#a855f7" data-note="A5" onclick="hitComposerNote('A5', this)">La</button>
+                            <button type="button" class="key-pad" style="--key-color:#ff2a85" data-note="C6" onclick="hitComposerNote('C6', this)">Do5</button>
+                        </div>
+                        <div class="seq-display">
+                            <div id="customSeqNotes" class="seq-notes">
+                                <span style="color:var(--text-muted);">Vacía (sonará Do-Mi-Sol)</span>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Botón Guardar -->
-                    <button type="submit" id="btnSubmitForm"
-                        class="w-full py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-teal-600/20 flex items-center justify-center gap-2 transition">
-                        <i data-lucide="alarm-clock-plus" class="w-4 h-4"></i>
+                    <!-- Modo Guardia (Desafío Cognitivo) -->
+                    <label class="guard-toggle-box" for="guardModeCheck">
+                        <div class="guard-info">
+                            <span class="guard-title">
+                                <i data-lucide="shield-alert" style="width:14px; height:14px; color:var(--neon-amber);"></i>
+                                Modo Guardia
+                            </span>
+                            <span class="guard-sub">Exige repetir secuencia neón de 4 pulsos para apagar</span>
+                        </div>
+                        <input type="checkbox" id="guardModeCheck" class="guard-check">
+                    </label>
+
+                    <div class="field">
+                        <label for="notesInput">Notas del correo</label>
+                        <textarea id="notesInput" rows="2" class="input" placeholder="Remitente, expediente o indicaciones..."></textarea>
+                    </div>
+
+                    <button type="submit" id="btnSubmitForm" class="submit-btn">
                         <span id="btnSubmitText">Guardar Alarma</span>
                     </button>
                 </form>
-            </div>
+            </aside>
 
-            <!-- COLUMNA DERECHA: Panel de Multialarmas -->
-            <div class="lg:col-span-7 space-y-4">
-                <!-- Barra de Filtros y Búsqueda -->
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <!-- Pestañas de Estado -->
-                        <div class="flex flex-wrap gap-1.5" id="statusFilterTabs">
-                            <button onclick="setStatusFilter('all')" data-filter="all" class="filter-tab active px-3 py-1.5 rounded-lg text-xs font-semibold transition">
-                                Todas
-                            </button>
-                            <button onclick="setStatusFilter('today')" data-filter="today" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">
-                                Hoy
-                            </button>
-                            <button onclick="setStatusFilter('upcoming')" data-filter="upcoming" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">
-                                Próximas
-                            </button>
-                            <button onclick="setStatusFilter('completed')" data-filter="completed" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">
-                                Completadas
-                            </button>
-                        </div>
-
-                        <!-- Selector Filtro por Hospital -->
-                        <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <i data-lucide="building-2" class="w-4 h-4 text-slate-400 shrink-0"></i>
-                            <select id="hospitalFilterSelect" onchange="setHospitalFilter(this.value)"
-                                class="w-full sm:w-48 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500">
-                                <option value="ALL">Todos los hospitales</option>
-                            </select>
-                        </div>
+            <!-- CRONOGRAMA DE ALARMAS -->
+            <section aria-label="Lista de alarmas">
+                <div class="list-header">
+                    <div class="tabs" id="statusFilterTabs">
+                        <button onclick="setStatusFilter('all')" data-filter="all" class="tab active">Todas</button>
+                        <button onclick="setStatusFilter('today')" data-filter="today" class="tab">Hoy</button>
+                        <button onclick="setStatusFilter('upcoming')" data-filter="upcoming" class="tab">Próximas</button>
+                        <button onclick="setStatusFilter('completed')" data-filter="completed" class="tab">Hechas</button>
                     </div>
+
+                    <select id="hospitalFilterSelect" onchange="setHospitalFilter(this.value)" class="hosp-select">
+                        <option value="ALL">Todos los hospitales</option>
+                    </select>
                 </div>
 
-                <!-- Contenedor de Tarjetas de Alarmas -->
-                <div id="alarmsListContainer" class="space-y-3">
-                    <!-- Renderizado dinámico de tarjetas -->
-                </div>
-            </div>
+                <div id="alarmsListContainer" class="alarm-list"></div>
+            </section>
+
         </div>
     </main>
 
-    <!-- MODAL DE ALARMA DISPARADA (Alta prioridad visual) -->
-    <div id="ringingModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-        <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border-2 border-rose-500 overflow-hidden transform transition-all">
-            <!-- Encabezado pulsante -->
-            <div id="ringingHeader" class="bg-rose-600 text-white px-6 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center animate-ring">
-                        <i data-lucide="bell-ring" class="w-6 h-6"></i>
-                    </div>
-                    <div>
-                        <span class="text-xs font-bold uppercase tracking-widest text-rose-100">¡Alarma Hospitalaria!</span>
-                        <h3 id="ringingTimeDisplay" class="font-mono text-xl font-bold leading-none mt-0.5">00:00</h3>
-                    </div>
-                </div>
-                <span id="ringingAdvanceBadge" class="hidden text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold">
-                    Aviso previo
+    <!-- MODAL DE ALARMA DISPARADA + SIMON SAYS NEÓN -->
+    <div id="ringingModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ringingTaskTitle">
+        <div class="modal-card">
+            <div class="modal-top">
+                <span class="modal-alert-label">
+                    <i data-lucide="bell-ring" style="width:14px; height:14px;"></i>
+                    <span>Alarma activa</span>
                 </span>
+                <span id="ringingTimeDisplay" class="modal-clock tabular-nums">00:00</span>
             </div>
 
-            <!-- Cuerpo con detalles del hospital y correo -->
-            <div class="p-6 space-y-4">
-                <div>
-                    <span id="ringingHospitalBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-white bg-teal-600 mb-2">
-                        <i data-lucide="hospital" class="w-3.5 h-3.5"></i>
+            <div style="display:flex; flex-direction:column; gap:0.4rem;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+                    <span class="card-hospital" style="font-size:0.86rem;">
+                        <span id="ringingHospitalDot" class="hosp-dot"></span>
                         <span id="ringingHospitalName">Hospital</span>
                     </span>
-                    <h4 id="ringingTaskTitle" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
-                        Título de la tarea
-                    </h4>
+                    <span id="ringingAdvanceBadge" style="display:none; font-family:var(--font-mono); font-size:0.7rem; color:var(--neon-amber);">
+                        Aviso previo
+                    </span>
                 </div>
-
-                <div id="ringingNotesBox" class="bg-slate-100 dark:bg-slate-800/90 rounded-xl p-4 border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                    Notas del correo...
-                </div>
-
-                <!-- Botones de Acción -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                    <button onclick="snoozeRingingAlarm(5)"
-                        class="py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
-                        <i data-lucide="clock" class="w-4 h-4"></i>
-                        <span>Posponer 5 min</span>
-                    </button>
-                    <button onclick="stopAndCompleteRingingAlarm()"
-                        class="py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
-                        <i data-lucide="check-circle" class="w-4 h-4"></i>
-                        <span>Detener / Marcar hecho</span>
-                    </button>
-                </div>
-                <button onclick="dismissRingingAlarmOnly()" class="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition">
-                    Solo silenciar alarma (mantener pendiente)
-                </button>
+                <h3 id="ringingTaskTitle" class="modal-title">Título</h3>
             </div>
+
+            <div id="ringingNotesBox" class="modal-notes"></div>
+
+            <!-- Desafío Cognitivo Simon Says (Modo Guardia) -->
+            <div id="guardChallengeBox" class="guard-challenge">
+                <div class="challenge-head">
+                    <span id="challengeStatusText" class="challenge-status">Repite la secuencia (0/4)</span>
+                    <button type="button" onclick="replaySimonSequence()" class="replay-seq-btn">Ver de nuevo</button>
+                </div>
+                <div class="simon-grid">
+                    <button type="button" class="simon-pad" data-pad="0" onclick="handleSimonInput(0)" aria-label="Pulso cian"></button>
+                    <button type="button" class="simon-pad" data-pad="1" onclick="handleSimonInput(1)" aria-label="Pulso azul"></button>
+                    <button type="button" class="simon-pad" data-pad="2" onclick="handleSimonInput(2)" aria-label="Pulso ámbar"></button>
+                    <button type="button" class="simon-pad" data-pad="3" onclick="handleSimonInput(3)" aria-label="Pulso magenta"></button>
+                </div>
+            </div>
+
+            <div class="modal-btns">
+                <button type="button" onclick="snoozeRingingAlarm(5)" class="btn-snooze">Posponer 5 min</button>
+                <button type="button" id="btnCompleteRinging" onclick="stopAndCompleteRingingAlarm()" class="btn-done">Detener / Completar</button>
+            </div>
+
+            <button type="button" id="btnDismissQuiet" onclick="dismissRingingAlarmOnly()" class="btn-quiet">Silenciar por ahora</button>
         </div>
     </div>
 
-    <!-- TOAST DE NOTIFICACIONES INTERNAS -->
-    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <!-- TOASTS -->
+    <div id="toastContainer" class="toasts"></div>
 
-    <!-- LÓGICA DE LA APLICACIÓN -->
     <script>
-        // ==========================================
-        // 1. CONFIGURACIÓN Y ESTADO GLOBAL
-        // ==========================================
+        // ======================================================================
+        // 1. ESTADO Y CONFIGURACIÓN (100% COMPATIBLE CON LOCALSTORAGE V1)
+        // ======================================================================
         const STORAGE_KEY = 'multialarma_hospitalaria_v1';
         const THEME_KEY = 'multialarma_theme_v1';
+        const STREAK_KEY = 'multialarma_streak_v1';
 
         const HOSPITAL_COLORS = [
-            { id: 'teal', hex: '#0d9488', name: 'Verde Médico' },
-            { id: 'blue', hex: '#2563eb', name: 'Azul Clínico' },
-            { id: 'rose', hex: '#e11d48', name: 'Rojo Urgencias' },
-            { id: 'amber', hex: '#d97706', name: 'Ámbar Alerta' },
-            { id: 'purple', hex: '#7c3aed', name: 'Violeta Especialidad' },
-            { id: 'emerald', hex: '#059669', name: 'Esmeralda' },
-            { id: 'cyan', hex: '#0891b2', name: 'Cian Laboratorio' },
-            { id: 'slate', hex: '#475569', name: 'Gris Administrativo' }
+            { id: 'cyan',    hex: '#00f5d4', name: 'Cian Eléctrico' },
+            { id: 'emerald', hex: '#00ff87', name: 'Esmeralda Neón' },
+            { id: 'magenta', hex: '#ff2a85', name: 'Magenta Neón' },
+            { id: 'amber',   hex: '#ffb703', name: 'Ámbar Luminoso' },
+            { id: 'violet',  hex: '#a855f7', name: 'Violeta Neón' },
+            { id: 'blue',    hex: '#38bdf8', name: 'Azul Eléctrico' }
         ];
 
         const DEFAULT_HOSPITALS = [
@@ -424,30 +1757,55 @@
             'Centro Médico del Sur'
         ];
 
+        const NOTE_FREQS = {
+            'C5': { freq: 523.25, label: 'Do' },
+            'D5': { freq: 587.33, label: 'Re' },
+            'E5': { freq: 659.25, label: 'Mi' },
+            'G5': { freq: 783.99, label: 'Sol' },
+            'A5': { freq: 880.00, label: 'La' },
+            'C6': { freq: 1046.50, label: 'Do5' }
+        };
+
         let alarms = [];
         let selectedColor = HOSPITAL_COLORS[0].hex;
         let currentStatusFilter = 'all';
         let currentHospitalFilter = 'ALL';
+        let customMelody = ['C5', 'E5', 'G5'];
 
-        // Estado de Audio (Web Audio API)
+        // Estado del Cronógrafo Táctil Arrastrable
+        let isScrubbingDial = false;
+        let isDraggingDial = false;
+        let dialMinutesTotal = 8 * 60;
+        let dialIsPM = false;
+        let lastTickStep = -1;
+
+        // Estado de Audio & Alarma Activa
         let audioCtx = null;
         let activeAlarmInterval = null;
         let currentlyRingingAlarmId = null;
 
-        // ==========================================
+        // Estado del Desafío Cognitivo (Modo Guardia)
+        let simonSequence = [];
+        let simonUserStep = 0;
+        let simonIsPlayingBack = false;
+        let guardChallengeSolved = true;
+
+        // ======================================================================
         // 2. INICIALIZACIÓN
-        // ==========================================
+        // ======================================================================
         document.addEventListener('DOMContentLoaded', () => {
             initTheme();
             loadAlarmsFromStorage();
             initColorPalette();
+            initInteractiveDial();
             setDefaultFormDateTime();
+            renderCustomMelodyChips();
             renderHospitalQuickTags();
             updateHospitalFilterDropdown();
+            updateStreakDisplay();
             renderAlarms();
             updateNotificationButtonState();
 
-            // Iniciar reloj en tiempo real cada segundo
             updateClockAndCheckAlarms();
             setInterval(updateClockAndCheckAlarms, 1000);
 
@@ -456,22 +1814,28 @@
 
         function initTheme() {
             const savedTheme = localStorage.getItem(THEME_KEY);
-            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
+            const isDark = savedTheme !== 'light';
+            document.documentElement.classList.toggle('dark', isDark);
+            updateThemeIcon(isDark);
         }
 
         function toggleTheme() {
             const html = document.documentElement;
-            html.classList.toggle('dark');
-            localStorage.setItem(THEME_KEY, html.classList.contains('dark') ? 'dark' : 'light');
+            const isDark = html.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+            updateThemeIcon(isDark);
         }
 
-        // ==========================================
-        // 3. PERSISTENCIA Y DATOS DE EJEMPLO
-        // ==========================================
+        function updateThemeIcon(isDark) {
+            const icon = document.getElementById('themeIcon');
+            if (!icon) return;
+            icon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+            lucide.createIcons();
+        }
+
+        // ======================================================================
+        // 3. PERSISTENCIA Y RACHA DIARIA
+        // ======================================================================
         function getTodayStr(offsetDays = 0) {
             const d = new Date();
             d.setDate(d.getDate() + offsetDays);
@@ -487,20 +1851,21 @@
                 if (raw) {
                     alarms = JSON.parse(raw);
                 } else {
-                    // Cargar ejemplos iniciales útiles para demostrar la app
                     const today = getTodayStr(0);
                     const tomorrow = getTodayStr(1);
                     alarms = [
                         {
                             id: 'demo-1',
                             hospital: 'Hospital General',
-                            color: '#2563eb',
+                            color: '#00f5d4',
                             title: 'Responder correo de Admisión y enviar pases',
                             date: today,
                             time: '14:30',
                             advance: '15',
                             sound: 'medical',
-                            notes: 'Correo recibido de admision@hospitalgeneral.org — Adjuntar formulario firmado antes de las 15:00.',
+                            customNotes: ['C5', 'E5', 'G5'],
+                            guardMode: false,
+                            notes: 'Remitente: admision@hospitalgeneral.org — Adjuntar formulario firmado.',
                             enabled: true,
                             completed: false,
                             triggeredKeys: []
@@ -508,14 +1873,16 @@
                         {
                             id: 'demo-2',
                             hospital: 'Clínica Santa María',
-                            color: '#0d9488',
-                            title: 'Turno de Guardia / Revisión de expedientes',
+                            color: '#ff2a85',
+                            title: 'Turno de Guardia y revisión de expedientes',
                             date: tomorrow,
                             time: '08:00',
                             advance: '30',
                             sound: 'urgent',
-                            notes: 'Presentarse en Pabellón B, 3er piso. Confirmar recepción de correo de coordinación.',
-                            enabled: false,
+                            customNotes: ['C5', 'G5', 'C6'],
+                            guardMode: true,
+                            notes: 'Pabellón B, 3er piso. Confirmar correo de coordinación.',
+                            enabled: true,
                             completed: false,
                             triggeredKeys: []
                         }
@@ -523,7 +1890,7 @@
                     saveAlarmsToStorage();
                 }
             } catch (e) {
-                console.error('Error cargando alarmas:', e);
+                console.error('Error al leer localStorage:', e);
                 alarms = [];
             }
         }
@@ -534,9 +1901,208 @@
             renderHospitalQuickTags();
         }
 
-        // ==========================================
-        // 4. SINTETIZADOR DE AUDIO (WEB AUDIO API)
-        // ==========================================
+        function incrementDailyStreak() {
+            const today = getTodayStr(0);
+            let data = { date: today, count: 0 };
+            try {
+                const raw = localStorage.getItem(STREAK_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.date === today) data = parsed;
+                }
+            } catch (_) {}
+            data.count += 1;
+            localStorage.setItem(STREAK_KEY, JSON.stringify(data));
+            updateStreakDisplay();
+        }
+
+        function updateStreakDisplay() {
+            const today = getTodayStr(0);
+            let count = 0;
+            try {
+                const raw = localStorage.getItem(STREAK_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.date === today) count = parsed.count || 0;
+                }
+            } catch (_) {}
+            const el = document.getElementById('statStreak');
+            if (el) el.textContent = count;
+        }
+
+        // ======================================================================
+        // 4. CRONÓGRAFO NEÓN TÁCTIL ARRASTRABLE (DIAL SVG 12H + AM/PM)
+        // ======================================================================
+        function initInteractiveDial() {
+            const marksGroup = document.getElementById('dialMarksGroup');
+            let svgContent = '';
+            for (let i = 0; i < 60; i++) {
+                const angle = (i * 6) * (Math.PI / 180);
+                const isMajor = i % 5 === 0;
+                const rOuter = 69;
+                const rInner = isMajor ? 61 : 65;
+                const x1 = 80 + rInner * Math.sin(angle);
+                const y1 = 80 - rInner * Math.cos(angle);
+                const x2 = 80 + rOuter * Math.sin(angle);
+                const y2 = 80 - rOuter * Math.cos(angle);
+                svgContent += `<line class="dial-tick ${isMajor ? 'major' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" />`;
+
+                if (i % 15 === 0) {
+                    const hourNum = i === 0 ? '12' : String(i / 5);
+                    const rText = 51;
+                    const tx = 80 + rText * Math.sin(angle);
+                    const ty = 80 - rText * Math.cos(angle);
+                    svgContent += `<text class="dial-label" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${hourNum}</text>`;
+                }
+            }
+            marksGroup.innerHTML = svgContent;
+
+            const dial = document.getElementById('chronoDial');
+
+            const onPointerDown = (e) => {
+                if (e.target.id === 'dialAmPmBtn') return;
+                unlockAudioContext(false);
+                isDraggingDial = true;
+                isScrubbingDial = true;
+                dial.classList.add('dragging');
+                updateDialFromPointer(e);
+            };
+
+            const onPointerMove = (e) => {
+                if (!isDraggingDial) return;
+                updateDialFromPointer(e);
+            };
+
+            const onPointerUp = () => {
+                if (!isDraggingDial) return;
+                isDraggingDial = false;
+                dial.classList.remove('dragging');
+                showToast(`Hora ajustada: ${document.getElementById('timeInput').value}`);
+            };
+
+            dial.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+        }
+
+        function updateDialFromPointer(e) {
+            const dial = document.getElementById('chronoDial');
+            const rect = dial.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            let rad = Math.atan2(e.clientX - cx, -(e.clientY - cy));
+            if (rad < 0) rad += Math.PI * 2;
+
+            const rawMinutes12 = (rad / (Math.PI * 2)) * 720;
+            const snappedStep = Math.round(rawMinutes12 / 5) % 144;
+
+            if (snappedStep !== lastTickStep) {
+                lastTickStep = snappedStep;
+                playMechanicalTick();
+            }
+
+            const mins12 = snappedStep * 5;
+            const h12 = Math.floor(mins12 / 60);
+            const m = mins12 % 60;
+            const h24 = dialIsPM ? (h12 + 12) : h12;
+
+            dialMinutesTotal = h24 * 60 + m;
+            applyDialTimeToUI(h24, m, true);
+        }
+
+        function toggleDialAmPm(e) {
+            e.stopPropagation();
+            unlockAudioContext(false);
+            playMechanicalTick();
+            dialIsPM = !dialIsPM;
+            const h24 = Math.floor(dialMinutesTotal / 60);
+            const m = dialMinutesTotal % 60;
+            const newH24 = dialIsPM ? (h24 % 12) + 12 : (h24 % 12);
+            dialMinutesTotal = newH24 * 60 + m;
+            isScrubbingDial = true;
+            applyDialTimeToUI(newH24, m, true);
+        }
+
+        function describeArc(x, y, radius, startAngleDeg, endAngleDeg) {
+            const clampedEnd = Math.min(endAngleDeg, 359.9);
+            if (clampedEnd <= 0.5) return '';
+            const startRad = (startAngleDeg - 90) * Math.PI / 180;
+            const endRad = (clampedEnd - 90) * Math.PI / 180;
+            const startX = x + radius * Math.cos(startRad);
+            const startY = y + radius * Math.sin(startRad);
+            const endX = x + radius * Math.cos(endRad);
+            const endY = y + radius * Math.sin(endRad);
+            const largeArcFlag = clampedEnd - startAngleDeg <= 180 ? '0' : '1';
+            return `M ${startX.toFixed(1)} ${startY.toFixed(1)} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+        }
+
+        function applyDialTimeToUI(h24, m, updateFormInput = false) {
+            const hh = String(h24).padStart(2, '0');
+            const mm = String(m).padStart(2, '0');
+
+            dialIsPM = h24 >= 12;
+            document.getElementById('dialAmPmBtn').textContent = dialIsPM ? 'PM' : 'AM';
+
+            const mins12 = (h24 % 12) * 60 + m;
+            const angle = (mins12 / 720) * Math.PI * 2;
+            const deg = (mins12 / 720) * 360;
+            const handLen = 55;
+            const hx = 80 + handLen * Math.sin(angle);
+            const hy = 80 - handLen * Math.cos(angle);
+
+            const hand = document.getElementById('dialHand');
+            const knob = document.getElementById('dialKnob');
+            const arc = document.getElementById('dialProgressArc');
+
+            hand.setAttribute('x2', hx.toFixed(1));
+            hand.setAttribute('y2', hy.toFixed(1));
+            knob.setAttribute('cx', hx.toFixed(1));
+            knob.setAttribute('cy', hy.toFixed(1));
+            if (arc) arc.setAttribute('d', describeArc(80, 80, 74, 0, deg));
+
+            if (isScrubbingDial) {
+                const clockEl = document.getElementById('liveClock');
+                const modeLabel = document.getElementById('clockModeLabel');
+                const resetBtn = document.getElementById('resetLiveBtn');
+
+                clockEl.textContent = `${hh}:${mm}:00`;
+                clockEl.classList.add('scrubbing');
+                modeLabel.textContent = 'Ajustando alarma';
+                modeLabel.classList.add('scrubbing');
+                resetBtn.classList.add('visible');
+            }
+
+            if (updateFormInput) {
+                document.getElementById('timeInput').value = `${hh}:${mm}`;
+            }
+        }
+
+        function syncDialFromTimeInput() {
+            const val = document.getElementById('timeInput').value;
+            if (!val) return;
+            const [h, m] = val.split(':').map(Number);
+            if (isNaN(h) || isNaN(m)) return;
+            dialMinutesTotal = h * 60 + m;
+            applyDialTimeToUI(h, m, false);
+        }
+
+        function exitScrubMode() {
+            isScrubbingDial = false;
+            const clockEl = document.getElementById('liveClock');
+            const modeLabel = document.getElementById('clockModeLabel');
+            const resetBtn = document.getElementById('resetLiveBtn');
+
+            clockEl.classList.remove('scrubbing');
+            modeLabel.textContent = 'Hora en vivo';
+            modeLabel.classList.remove('scrubbing');
+            resetBtn.classList.remove('visible');
+            updateClockAndCheckAlarms();
+        }
+
+        // ======================================================================
+        // 5. MOTOR DE AUDIO (WEB AUDIO API + PAD MUSICAL + CLICS MECÁNICOS)
+        // ======================================================================
         function unlockAudioContext(playFeedback = false) {
             try {
                 if (!audioCtx) {
@@ -546,79 +2112,119 @@
                 if (audioCtx.state === 'suspended') {
                     audioCtx.resume();
                 }
-                // Actualizar indicador visual en el header
                 const dot = document.getElementById('audioDot');
-                const txt = document.getElementById('audioStatusText');
-                if (dot) {
-                    dot.classList.remove('bg-amber-500');
-                    dot.classList.add('bg-emerald-500');
-                }
-                if (txt) txt.textContent = 'Audio Listo';
+                if (dot) dot.classList.add('ready');
 
                 if (playFeedback) {
                     playTonePattern('medical');
-                    showToast('Motor de audio activado correctamente', 'success');
+                    showToast('Audio neón activado');
                 }
             } catch (err) {
-                console.warn('No se pudo inicializar Web Audio API:', err);
+                console.warn('No se pudo inicializar audio:', err);
             }
         }
 
-        function playTonePattern(type = 'medical') {
+        function playMechanicalTick() {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1320, now);
+            osc.frequency.exponentialRampToValueAtTime(340, now + 0.022);
+
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.03);
+        }
+
+        function playSingleNote(freq, duration = 0.35, volume = 0.25) {
+            unlockAudioContext(false);
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.03);
+        }
+
+        function playTonePattern(type = 'medical', notesArray = null) {
             unlockAudioContext(false);
             if (!audioCtx) return;
 
             const now = audioCtx.currentTime;
 
-            if (type === 'medical') {
-                // Campana Médica: Dos notas armónicas limpias (C5 -> E5 -> G5)
+            if (type === 'custom') {
+                const seq = (notesArray && notesArray.length > 0) ? notesArray : customMelody;
+                const activeSeq = seq.length > 0 ? seq : ['C5', 'E5', 'G5'];
+                activeSeq.forEach((noteKey, idx) => {
+                    const noteObj = NOTE_FREQS[noteKey] || NOTE_FREQS['C5'];
+                    const start = now + idx * 0.17;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(noteObj.freq, start);
+                    gain.gain.setValueAtTime(0.001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.28, start + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.45);
+                });
+            } else if (type === 'medical') {
                 const freqs = [523.25, 659.25, 783.99];
                 freqs.forEach((f, idx) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
                     osc.type = 'sine';
                     osc.frequency.setValueAtTime(f, now + idx * 0.16);
-
                     gain.gain.setValueAtTime(0.001, now + idx * 0.16);
                     gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.16 + 0.03);
                     gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.55);
-
                     osc.connect(gain);
                     gain.connect(audioCtx.destination);
                     osc.start(now + idx * 0.16);
                     osc.stop(now + idx * 0.16 + 0.6);
                 });
             } else if (type === 'urgent') {
-                // Pulso Urgente: Pitidos rítmicos tipo monitor clínico
                 for (let i = 0; i < 4; i++) {
                     const start = now + i * 0.14;
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
                     osc.type = 'triangle';
                     osc.frequency.setValueAtTime(880, start);
-
                     gain.gain.setValueAtTime(0.001, start);
                     gain.gain.exponentialRampToValueAtTime(0.32, start + 0.015);
                     gain.gain.exponentialRampToValueAtTime(0.001, start + 0.10);
-
                     osc.connect(gain);
                     gain.connect(audioCtx.destination);
                     osc.start(start);
                     osc.stop(start + 0.11);
                 }
             } else {
-                // Tono Suave: Acorde cálido ascendente
                 const freqs = [440, 554.37];
                 freqs.forEach((f, idx) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
                     osc.type = 'sine';
                     osc.frequency.setValueAtTime(f, now + idx * 0.22);
-
                     gain.gain.setValueAtTime(0.001, now + idx * 0.22);
                     gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.22 + 0.08);
                     gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.22 + 0.8);
-
                     osc.connect(gain);
                     gain.connect(audioCtx.destination);
                     osc.start(now + idx * 0.22);
@@ -627,17 +2233,58 @@
             }
         }
 
-        function previewSelectedSound() {
-            const sound = document.getElementById('soundSelect').value;
-            playTonePattern(sound);
+        function handleSoundSelectChange() {
+            const val = document.getElementById('soundSelect').value;
+            const composer = document.getElementById('melodyComposer');
+            composer.classList.toggle('open', val === 'custom');
         }
 
-        function startAlarmLoop(soundType) {
+        function hitComposerNote(noteKey, btnEl) {
+            const noteObj = NOTE_FREQS[noteKey];
+            if (!noteObj) return;
+            playSingleNote(noteObj.freq, 0.35, 0.28);
+
+            if (btnEl) {
+                btnEl.classList.add('hit');
+                setTimeout(() => btnEl.classList.remove('hit'), 150);
+            }
+
+            if (customMelody.length >= 8) {
+                customMelody.shift();
+            }
+            customMelody.push(noteKey);
+            renderCustomMelodyChips();
+        }
+
+        function clearCustomMelody() {
+            customMelody = [];
+            renderCustomMelodyChips();
+        }
+
+        function renderCustomMelodyChips() {
+            const container = document.getElementById('customSeqNotes');
+            if (!container) return;
+            if (customMelody.length === 0) {
+                container.innerHTML = `<span style="color:var(--text-muted);">Vacía (sonará Do-Mi-Sol)</span>`;
+                return;
+            }
+            container.innerHTML = customMelody.map(k => {
+                const label = NOTE_FREQS[k] ? NOTE_FREQS[k].label : k;
+                return `<span class="seq-chip">${label}</span>`;
+            }).join('');
+        }
+
+        function previewSelectedSound() {
+            const sound = document.getElementById('soundSelect').value;
+            playTonePattern(sound, customMelody);
+        }
+
+        function startAlarmLoop(soundType, customNotes) {
             stopAlarmLoop();
-            playTonePattern(soundType);
+            playTonePattern(soundType, customNotes);
             activeAlarmInterval = setInterval(() => {
-                playTonePattern(soundType);
-            }, 2200);
+                playTonePattern(soundType, customNotes);
+            }, 2300);
         }
 
         function stopAlarmLoop() {
@@ -647,9 +2294,9 @@
             }
         }
 
-        // ==========================================
-        // 5. NOTIFICACIONES DEL NAVEGADOR
-        // ==========================================
+        // ======================================================================
+        // 6. NOTIFICACIONES DEL NAVEGADOR
+        // ======================================================================
         function updateNotificationButtonState() {
             const btn = document.getElementById('btnNotifPermission');
             const txt = document.getElementById('notifBtnText');
@@ -658,37 +2305,35 @@
                 return;
             }
             if (Notification.permission === 'granted') {
-                txt.textContent = 'Notificaciones activas';
-                btn.classList.add('bg-emerald-500/30');
+                txt.textContent = 'Alertas ON';
+                btn.style.color = 'var(--neon-emerald)';
             } else if (Notification.permission === 'denied') {
-                txt.textContent = 'Notificaciones bloqueadas';
+                txt.textContent = 'Bloqueadas';
             } else {
-                txt.textContent = 'Activar notificaciones';
+                txt.textContent = 'Notificar';
             }
         }
 
         function requestNotificationPermission() {
             unlockAudioContext(false);
             if (!('Notification' in window)) {
-                showToast('Tu navegador no soporta notificaciones de escritorio.', 'error');
+                showToast('Navegador sin soporte de notificaciones');
                 return;
             }
             Notification.requestPermission().then(permission => {
                 updateNotificationButtonState();
                 if (permission === 'granted') {
-                    showToast('¡Notificaciones del navegador activadas!', 'success');
+                    showToast('Notificaciones activadas');
                     new Notification('MultiAlarma Hospitalaria', {
-                        body: 'Las alertas visuales del sistema están listas.'
+                        body: 'Alertas del sistema habilitadas.'
                     });
-                } else {
-                    showToast('Permiso de notificaciones no concedido.', 'info');
                 }
             });
         }
 
         function sendSystemNotification(alarm, isAdvance) {
             if ('Notification' in window && Notification.permission === 'granted') {
-                const prefix = isAdvance ? `⏰ Recordatorio (${alarm.advance} min antes)` : '🚨 ¡ES HORA!';
+                const prefix = isAdvance ? `Aviso (${alarm.advance} min antes)` : '¡ES HORA!';
                 new Notification(`${prefix} — ${alarm.hospital}`, {
                     body: `${alarm.title}\n${alarm.notes || ''}`,
                     requireInteraction: true
@@ -696,26 +2341,25 @@
             }
         }
 
-        // ==========================================
-        // 6. RELOJ EN TIEMPO REAL Y DETECCIÓN DE ALARMAS
-        // ==========================================
+        // ======================================================================
+        // 7. RELOJ EN TIEMPO REAL Y DISPARO DE ALARMAS
+        // ======================================================================
         function updateClockAndCheckAlarms() {
             const now = new Date();
 
-            // Formatear hora HH:MM:SS
-            const hh = String(now.getHours()).padStart(2, '0');
-            const mm = String(now.getMinutes()).padStart(2, '0');
-            const ss = String(now.getSeconds()).padStart(2, '0');
-            document.getElementById('liveClock').textContent = `${hh}:${mm}:${ss}`;
+            if (!isScrubbingDial) {
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                const ss = String(now.getSeconds()).padStart(2, '0');
+                document.getElementById('liveClock').textContent = `${hh}:${mm}:${ss}`;
+                applyDialTimeToUI(now.getHours(), now.getMinutes(), false);
+            }
 
-            // Formatear fecha en español
             const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
             document.getElementById('liveDate').textContent = now.toLocaleDateString('es-ES', dateOptions);
 
-            // Evaluar disparo de alarmas
             checkAlarmsTrigger(now);
 
-            // Actualizar cuentas regresivas en tarjetas cada 15 segundos o al cambio de minuto
             if (now.getSeconds() === 0 || now.getSeconds() % 15 === 0) {
                 renderAlarms();
             }
@@ -736,7 +2380,6 @@
                 const targetDate = getAlarmTargetDate(alarm);
                 if (isNaN(targetDate.getTime())) return;
 
-                // 1) Verificar si toca aviso previo (15, 30 o 60 min antes)
                 const advanceMins = parseInt(alarm.advance, 10);
                 if (!isNaN(advanceMins) && advanceMins > 0) {
                     const advanceDate = new Date(targetDate.getTime() - advanceMins * 60000);
@@ -756,7 +2399,6 @@
                     }
                 }
 
-                // 2) Verificar si toca a la hora exacta
                 const exactKey = `exact_${currentMinuteKey}`;
                 if (
                     now.getFullYear() === targetDate.getFullYear() &&
@@ -768,7 +2410,6 @@
                 ) {
                     alarm.triggeredKeys.push(exactKey);
 
-                    // Si es diaria, programar automáticamente para mañana
                     if (alarm.advance === 'daily') {
                         const nextDay = new Date(targetDate.getTime() + 24 * 60 * 60 * 1000);
                         alarm.date = `${nextDay.getFullYear()}-${String(nextDay.getMonth() + 1).padStart(2, '0')}-${String(nextDay.getDate()).padStart(2, '0')}`;
@@ -780,47 +2421,138 @@
             });
         }
 
+        function triggerTestAlarm(id) {
+            unlockAudioContext(false);
+            const alarm = alarms.find(a => a.id === id);
+            if (!alarm) return;
+            triggerAlarmModal(alarm, false);
+        }
+
         function triggerAlarmModal(alarm, isAdvance) {
             currentlyRingingAlarmId = alarm.id;
 
-            // Rellenar modal
+            const hospDot = document.getElementById('ringingHospitalDot');
+            const color = alarm.color || 'var(--neon-cyan)';
+
             document.getElementById('ringingTimeDisplay').textContent = alarm.time;
             document.getElementById('ringingHospitalName').textContent = alarm.hospital;
-            document.getElementById('ringingHospitalBadge').style.backgroundColor = alarm.color || '#0d9488';
+            hospDot.style.backgroundColor = color;
+            hospDot.style.boxShadow = `0 0 10px ${color}`;
             document.getElementById('ringingTaskTitle').textContent = alarm.title;
 
             const advBadge = document.getElementById('ringingAdvanceBadge');
             if (isAdvance) {
-                advBadge.textContent = `Aviso: ${alarm.advance} min antes`;
-                advBadge.classList.remove('hidden');
+                advBadge.textContent = `${alarm.advance}m antes`;
+                advBadge.style.display = 'inline';
             } else {
-                advBadge.classList.add('hidden');
+                advBadge.style.display = 'none';
             }
 
             const notesBox = document.getElementById('ringingNotesBox');
             if (alarm.notes && alarm.notes.trim() !== '') {
                 notesBox.textContent = alarm.notes;
-                notesBox.classList.remove('hidden');
+                notesBox.style.display = 'block';
             } else {
-                notesBox.textContent = 'Sin notas adicionales registradas para esta alarma.';
+                notesBox.style.display = 'none';
             }
 
-            // Mostrar modal
-            const modal = document.getElementById('ringingModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+            // Configurar Modo Guardia (Simon Says) si está activo
+            const challengeBox = document.getElementById('guardChallengeBox');
+            const btnDone = document.getElementById('btnCompleteRinging');
+            const btnQuiet = document.getElementById('btnDismissQuiet');
 
-            // Iniciar sonido y notificación del sistema
-            startAlarmLoop(alarm.sound || 'medical');
+            if (alarm.guardMode) {
+                guardChallengeSolved = false;
+                challengeBox.classList.add('active');
+                btnDone.disabled = true;
+                btnQuiet.disabled = true;
+                startSimonChallenge();
+            } else {
+                guardChallengeSolved = true;
+                challengeBox.classList.remove('active');
+                btnDone.disabled = false;
+                btnQuiet.disabled = false;
+            }
+
+            document.getElementById('ringingModal').classList.add('open');
+
+            startAlarmLoop(alarm.sound || 'medical', alarm.customNotes);
             sendSystemNotification(alarm, isAdvance);
             renderAlarms();
         }
 
+        // ======================================================================
+        // 8. MINIJUEGO COGNITIVO SIMON SAYS NEÓN (MODO GUARDIA)
+        // ======================================================================
+        const SIMON_TONES = [392.00, 493.88, 587.33, 783.99];
+
+        function startSimonChallenge() {
+            simonSequence = Array.from({ length: 4 }, () => Math.floor(Math.random() * 4));
+            simonUserStep = 0;
+            updateChallengeStatus(`Repite la secuencia (0/${simonSequence.length})`, false);
+            setTimeout(replaySimonSequence, 450);
+        }
+
+        function updateChallengeStatus(text, solved) {
+            const el = document.getElementById('challengeStatusText');
+            el.textContent = text;
+            el.classList.toggle('unlocked', solved);
+        }
+
+        function flashSimonPad(padIndex, playSound = true) {
+            const pad = document.querySelector(`.simon-pad[data-pad="${padIndex}"]`);
+            if (!pad) return;
+            pad.classList.add('lit');
+            if (playSound) {
+                playSingleNote(SIMON_TONES[padIndex], 0.25, 0.24);
+            }
+            setTimeout(() => pad.classList.remove('lit'), 260);
+        }
+
+        function replaySimonSequence() {
+            if (simonIsPlayingBack || guardChallengeSolved) return;
+            simonIsPlayingBack = true;
+            simonUserStep = 0;
+            updateChallengeStatus('Observa la secuencia...', false);
+
+            simonSequence.forEach((padIdx, idx) => {
+                setTimeout(() => {
+                    flashSimonPad(padIdx, true);
+                    if (idx === simonSequence.length - 1) {
+                        setTimeout(() => {
+                            simonIsPlayingBack = false;
+                            updateChallengeStatus(`Tu turno (0/${simonSequence.length})`, false);
+                        }, 320);
+                    }
+                }, idx * 450);
+            });
+        }
+
+        function handleSimonInput(padIndex) {
+            if (simonIsPlayingBack || guardChallengeSolved) return;
+            flashSimonPad(padIndex, true);
+
+            if (padIndex === simonSequence[simonUserStep]) {
+                simonUserStep++;
+                if (simonUserStep >= simonSequence.length) {
+                    guardChallengeSolved = true;
+                    updateChallengeStatus('Guardia verificada · Desbloqueada', true);
+                    document.getElementById('btnCompleteRinging').disabled = false;
+                    document.getElementById('btnDismissQuiet').disabled = false;
+                    playSingleNote(1046.50, 0.4, 0.26);
+                } else {
+                    updateChallengeStatus(`Tu turno (${simonUserStep}/${simonSequence.length})`, false);
+                }
+            } else {
+                updateChallengeStatus('Error · Repitiendo secuencia...', false);
+                playSingleNote(196.00, 0.35, 0.28);
+                setTimeout(replaySimonSequence, 650);
+            }
+        }
+
         function closeRingingModal() {
             stopAlarmLoop();
-            const modal = document.getElementById('ringingModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
+            document.getElementById('ringingModal').classList.remove('open');
             currentlyRingingAlarmId = null;
         }
 
@@ -835,71 +2567,68 @@
                 alarm.completed = false;
                 saveAlarmsToStorage();
                 renderAlarms();
-                showToast(`Alarma pospuesta ${minutes} minutos (sonará a las ${alarm.time})`, 'info');
+                showToast(`Pospuesta ${minutes} min (${alarm.time})`);
             }
             closeRingingModal();
         }
 
         function stopAndCompleteRingingAlarm() {
-            if (!currentlyRingingAlarmId) return;
+            if (!guardChallengeSolved || !currentlyRingingAlarmId) return;
             const alarm = alarms.find(a => a.id === currentlyRingingAlarmId);
             if (alarm) {
                 if (alarm.advance !== 'daily') {
                     alarm.completed = true;
                     alarm.enabled = false;
                 }
+                incrementDailyStreak();
                 saveAlarmsToStorage();
                 renderAlarms();
-                showToast('Tarea marcada como completada', 'success');
+                spawnCompletionParticles(window.innerWidth / 2, window.innerHeight / 2);
+                showToast('Completada');
             }
             closeRingingModal();
         }
 
         function dismissRingingAlarmOnly() {
+            if (!guardChallengeSolved) return;
             closeRingingModal();
-            showToast('Alarma silenciada', 'info');
+            showToast('Alarma silenciada');
         }
 
-        // ==========================================
-        // 7. FORMULARIO Y GESTIÓN DE ALARMAS (CRUD)
-        // ==========================================
+        // ======================================================================
+        // 9. CRUD Y FORMULARIO
+        // ======================================================================
         function initColorPalette() {
             const container = document.getElementById('colorPalette');
             container.innerHTML = HOSPITAL_COLORS.map(c => `
                 <button type="button" onclick="selectColor('${c.hex}')" data-color="${c.hex}" title="${c.name}"
-                    class="color-swatch w-6 h-6 rounded-full transition-transform hover:scale-110 focus:outline-none ring-offset-2 dark:ring-offset-slate-900 ${c.hex === selectedColor ? 'ring-2 ring-slate-900 dark:ring-white scale-110' : ''}"
-                    style="background-color: ${c.hex}">
+                    class="swatch ${c.hex === selectedColor ? 'selected' : ''}"
+                    style="background-color: ${c.hex}; color: ${c.hex}">
                 </button>
             `).join('');
         }
 
         function selectColor(hex) {
             selectedColor = hex;
-            document.querySelectorAll('.color-swatch').forEach(btn => {
-                if (btn.dataset.color === hex) {
-                    btn.classList.add('ring-2', 'ring-slate-900', 'dark:ring-white', 'scale-110');
-                } else {
-                    btn.classList.remove('ring-2', 'ring-slate-900', 'dark:ring-white', 'scale-110');
-                }
+            document.querySelectorAll('.swatch').forEach(btn => {
+                btn.classList.toggle('selected', btn.dataset.color === hex);
             });
         }
 
         function renderHospitalQuickTags() {
             const container = document.getElementById('hospitalQuickTags');
             const usedHospitals = alarms.map(a => a.hospital.trim()).filter(Boolean);
-            const uniqueHospitals = Array.from(new Set([...usedHospitals, ...DEFAULT_HOSPITALS])).slice(0, 6);
+            const uniqueHospitals = Array.from(new Set([...usedHospitals, ...DEFAULT_HOSPITALS])).slice(0, 5);
 
             container.innerHTML = uniqueHospitals.map(h => `
-                <button type="button" onclick="fillHospitalName('${h.replace(/'/g, "\\'")}')"
-                    class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 dark:bg-slate-800 dark:hover:bg-teal-950/60 text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 transition">
-                    + ${h}
+                <button type="button" onclick="fillHospitalName('${h.replace(/'/g, "\\'")}')" class="tag-btn">
+                    ${h}
                 </button>
             `).join('');
         }
 
         function fillHospitalName(name) {
             document.getElementById('hospitalInput').value = name;
-            // Si ya existe ese hospital con un color asignado, heredarlo automáticamente
             const existing = alarms.find(a => a.hospital.toLowerCase() === name.toLowerCase());
             if (existing && existing.color) {
                 selectColor(existing.color);
@@ -925,12 +2654,12 @@
             const time = document.getElementById('timeInput').value;
             const advance = document.getElementById('advanceSelect').value;
             const sound = document.getElementById('soundSelect').value;
+            const guardMode = document.getElementById('guardModeCheck').checked;
             const notes = document.getElementById('notesInput').value.trim();
 
             if (!hospital || !title || !date || !time) return;
 
             if (id) {
-                // Editar existente
                 const index = alarms.findIndex(a => a.id === id);
                 if (index !== -1) {
                     alarms[index] = {
@@ -942,16 +2671,17 @@
                         time,
                         advance,
                         sound,
+                        customNotes: [...customMelody],
+                        guardMode,
                         notes,
                         enabled: true,
                         completed: false,
-                        triggeredKeys: [] // Reiniciar disparadores al editar hora/fecha
+                        triggeredKeys: []
                     };
-                    showToast('Alarma actualizada correctamente', 'success');
+                    showToast('Alarma actualizada');
                 }
             } else {
-                // Crear nueva
-                const newAlarm = {
+                alarms.push({
                     id: 'alarm-' + Date.now(),
                     hospital,
                     color: selectedColor,
@@ -960,15 +2690,17 @@
                     time,
                     advance,
                     sound,
+                    customNotes: [...customMelody],
+                    guardMode,
                     notes,
                     enabled: true,
                     completed: false,
                     triggeredKeys: []
-                };
-                alarms.push(newAlarm);
-                showToast(`Alarma programada para ${hospital}`, 'success');
+                });
+                showToast(`Alarma guardada · ${hospital}`);
             }
 
+            if (isScrubbingDial) exitScrubMode();
             saveAlarmsToStorage();
             resetForm();
             renderAlarms();
@@ -985,34 +2717,35 @@
             document.getElementById('timeInput').value = alarm.time;
             document.getElementById('advanceSelect').value = alarm.advance || '0';
             document.getElementById('soundSelect').value = alarm.sound || 'medical';
+            document.getElementById('guardModeCheck').checked = Boolean(alarm.guardMode);
             document.getElementById('notesInput').value = alarm.notes || '';
             selectColor(alarm.color || HOSPITAL_COLORS[0].hex);
 
-            document.getElementById('formTitle').innerHTML = `
-                <i data-lucide="edit-3" class="w-5 h-5 text-amber-500"></i>
-                <span>Editar Alarma</span>
-            `;
-            document.getElementById('btnSubmitText').textContent = 'Actualizar Alarma';
-            document.getElementById('btnCancelEdit').classList.remove('hidden');
-            lucide.createIcons();
+            if (Array.isArray(alarm.customNotes) && alarm.customNotes.length > 0) {
+                customMelody = [...alarm.customNotes];
+                renderCustomMelodyChips();
+            }
+            handleSoundSelectChange();
+            syncDialFromTimeInput();
 
-            // Desplazar suavemente hacia el formulario en móvil
+            document.getElementById('formTitle').textContent = 'Editar Alarma';
+            document.getElementById('btnSubmitText').textContent = 'Actualizar Alarma';
+            document.getElementById('btnCancelEdit').style.display = 'inline';
+
             document.getElementById('alarmForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
         function resetForm() {
             document.getElementById('alarmForm').reset();
             document.getElementById('alarmId').value = '';
+            document.getElementById('guardModeCheck').checked = false;
             setDefaultFormDateTime();
             selectColor(HOSPITAL_COLORS[0].hex);
+            handleSoundSelectChange();
 
-            document.getElementById('formTitle').innerHTML = `
-                <i data-lucide="plus-circle" class="w-5 h-5 text-teal-600 dark:text-teal-400"></i>
-                <span>Programar Alarma Hospitalaria</span>
-            `;
+            document.getElementById('formTitle').textContent = 'Nueva Alarma';
             document.getElementById('btnSubmitText').textContent = 'Guardar Alarma';
-            document.getElementById('btnCancelEdit').classList.add('hidden');
-            lucide.createIcons();
+            document.getElementById('btnCancelEdit').style.display = 'none';
         }
 
         function toggleAlarmEnabled(id) {
@@ -1023,20 +2756,25 @@
             alarm.enabled = !alarm.enabled;
             if (alarm.enabled) {
                 alarm.completed = false;
-                alarm.triggeredKeys = []; // Permitir que vuelva a sonar si se reactiva
+                alarm.triggeredKeys = [];
             }
             saveAlarmsToStorage();
             renderAlarms();
         }
 
-        function toggleAlarmCompleted(id) {
+        function toggleAlarmCompleted(id, event) {
             const alarm = alarms.find(a => a.id === id);
             if (!alarm) return;
 
             alarm.completed = !alarm.completed;
             if (alarm.completed) {
                 alarm.enabled = false;
-                showToast('Marcada como completada', 'success');
+                incrementDailyStreak();
+                if (event && event.currentTarget) {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    spawnCompletionParticles(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                }
+                showToast('Marcada como hecha');
             } else {
                 alarm.enabled = true;
                 alarm.triggeredKeys = [];
@@ -1052,12 +2790,44 @@
             }
             saveAlarmsToStorage();
             renderAlarms();
-            showToast('Alarma eliminada', 'info');
+            showToast('Alarma eliminada');
         }
 
-        // ==========================================
-        // 8. FILTROS Y RENDERIZADO DE TARJETAS
-        // ==========================================
+        // ======================================================================
+        // 10. EXPLOSIÓN DE PARTÍCULAS NEÓN Y HALO MAGNÉTICO EN TARJETAS
+        // ======================================================================
+        function spawnCompletionParticles(x, y) {
+            const colors = ['#00f5d4', '#00ff87', '#ff2a85', '#ffb703', '#38bdf8'];
+            for (let i = 0; i < 14; i++) {
+                const p = document.createElement('span');
+                p.className = 'particle';
+                const angle = (Math.PI * 2 * i) / 14 + (Math.random() * 0.3);
+                const dist = 30 + Math.random() * 38;
+                const c = colors[i % colors.length];
+                p.style.left = `${x}px`;
+                p.style.top = `${y}px`;
+                p.style.backgroundColor = c;
+                p.style.color = c;
+                p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+                p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 700);
+            }
+        }
+
+        function bindMagneticSpotlights() {
+            document.querySelectorAll('.alarm-card').forEach(card => {
+                card.addEventListener('pointermove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                    card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+                });
+            });
+        }
+
+        // ======================================================================
+        // 11. FILTROS Y RENDERIZADO
+        // ======================================================================
         function setStatusFilter(filter) {
             currentStatusFilter = filter;
             renderAlarms();
@@ -1073,7 +2843,7 @@
             const currentVal = select.value;
             const uniqueHospitals = Array.from(new Set(alarms.map(a => a.hospital.trim()).filter(Boolean))).sort();
 
-            select.innerHTML = `<option value="ALL">Todos los hospitales (${uniqueHospitals.length})</option>` +
+            select.innerHTML = `<option value="ALL">Todos (${uniqueHospitals.length})</option>` +
                 uniqueHospitals.map(h => `<option value="${h}">${h}</option>`).join('');
 
             if (uniqueHospitals.includes(currentVal)) {
@@ -1084,18 +2854,18 @@
         }
 
         function formatCountdown(alarm) {
-            if (alarm.completed) return { text: 'Completada', badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' };
-            if (!alarm.enabled) return { text: 'Desactivada', badgeClass: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' };
+            if (alarm.completed) return { text: 'Hecha', cls: '' };
+            if (!alarm.enabled) return { text: 'Pausada', cls: '' };
 
             const now = new Date();
             const target = getAlarmTargetDate(alarm);
             const diffMs = target - now;
 
             if (diffMs <= 0 && diffMs > -60000) {
-                return { text: '¡Ahora!', badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 animate-pulse' };
+                return { text: 'Ahora', cls: 'now' };
             }
             if (diffMs <= -60000) {
-                return { text: 'Vencida', badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' };
+                return { text: 'Vencida', cls: '' };
             }
 
             const totalMins = Math.floor(diffMs / 60000);
@@ -1103,16 +2873,14 @@
             const hours = Math.floor((totalMins % 1440) / 60);
             const mins = totalMins % 60;
 
-            let label = 'En ';
+            let label = 'en ';
             if (days > 0) label += `${days}d `;
             if (hours > 0) label += `${hours}h `;
             label += `${mins}m`;
 
             return {
                 text: label,
-                badgeClass: days === 0 && hours < 2
-                    ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-semibold'
-                    : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                cls: (days === 0 && hours < 3) ? 'soon' : ''
             };
         }
 
@@ -1124,62 +2892,64 @@
 
             const [y, m, d] = dateStr.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
-            return dateObj.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+            return dateObj.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
         }
 
         function renderAlarms() {
             const todayStr = getTodayStr(0);
+            const now = new Date();
 
-            // Actualizar estilos de pestañas activas
-            document.querySelectorAll('.filter-tab').forEach(btn => {
-                if (btn.dataset.filter === currentStatusFilter) {
-                    btn.className = 'filter-tab active px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 text-white shadow-sm transition';
-                } else {
-                    btn.className = 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
-                }
+            document.querySelectorAll('.tab').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filter === currentStatusFilter);
             });
 
-            // Calcular estadísticas globales
             const todayCount = alarms.filter(a => a.date === todayStr && !a.completed).length;
             const activeCount = alarms.filter(a => a.enabled && !a.completed).length;
-            const doneCount = alarms.filter(a => a.completed).length;
 
             document.getElementById('statToday').textContent = todayCount;
             document.getElementById('statActive').textContent = activeCount;
-            document.getElementById('statDone').textContent = doneCount;
+            updateStreakDisplay();
 
-            // Actualizar badge de próxima alarma en el reloj
-            const now = new Date();
             const upcomingActive = alarms
                 .filter(a => a.enabled && !a.completed && getAlarmTargetDate(a) > now)
                 .sort((a, b) => getAlarmTargetDate(a) - getAlarmTargetDate(b));
 
-            const nextBadge = document.getElementById('nextAlarmBadge');
+            const panelEl = document.getElementById('nextCriticalPanel');
+            const hospDot = document.getElementById('nextCriticalDot');
+            const hospEl = document.getElementById('nextCriticalHospital');
+            const titleEl = document.getElementById('nextCriticalTitle');
+            const metaEl = document.getElementById('nextCriticalMeta');
+            const countEl = document.getElementById('nextCriticalCountdown');
+
             if (upcomingActive.length > 0) {
                 const next = upcomingActive[0];
-                nextBadge.innerHTML = `Próxima: <strong class="text-slate-800 dark:text-slate-200">${next.hospital}</strong> (${next.time})`;
+                const cd = formatCountdown(next);
+                const neonColor = next.color || 'var(--neon-cyan)';
+                panelEl.style.setProperty('--next-neon', neonColor);
+                hospDot.style.backgroundColor = neonColor;
+                hospDot.style.boxShadow = `0 0 10px ${neonColor}`;
+                hospEl.textContent = next.hospital;
+                titleEl.textContent = next.title;
+                metaEl.textContent = `${formatReadableDate(next.date)} · ${next.time}`;
+                countEl.textContent = cd.text;
             } else {
-                nextBadge.textContent = 'Sin alarmas activas próximas';
+                panelEl.style.setProperty('--next-neon', 'var(--neon-cyan)');
+                hospDot.style.backgroundColor = 'var(--text-muted)';
+                hospDot.style.boxShadow = 'none';
+                hospEl.textContent = 'Sin pendientes';
+                titleEl.textContent = 'No hay alarmas activas';
+                metaEl.textContent = '—';
+                countEl.textContent = '—';
             }
 
-            // Filtrar lista para mostrar
             let filtered = alarms.filter(alarm => {
-                if (currentHospitalFilter !== 'ALL' && alarm.hospital !== currentHospitalFilter) {
-                    return false;
-                }
-                if (currentStatusFilter === 'today') {
-                    return alarm.date === todayStr;
-                }
-                if (currentStatusFilter === 'upcoming') {
-                    return !alarm.completed && getAlarmTargetDate(alarm) >= now;
-                }
-                if (currentStatusFilter === 'completed') {
-                    return alarm.completed;
-                }
+                if (currentHospitalFilter !== 'ALL' && alarm.hospital !== currentHospitalFilter) return false;
+                if (currentStatusFilter === 'today') return alarm.date === todayStr;
+                if (currentStatusFilter === 'upcoming') return !alarm.completed && getAlarmTargetDate(alarm) >= now;
+                if (currentStatusFilter === 'completed') return alarm.completed;
                 return true;
             });
 
-            // Ordenar: primero pendientes por fecha/hora ascendente, luego completadas
             filtered.sort((a, b) => {
                 if (a.completed !== b.completed) return a.completed ? 1 : -1;
                 return getAlarmTargetDate(a) - getAlarmTargetDate(b);
@@ -1188,114 +2958,98 @@
             const container = document.getElementById('alarmsListContainer');
 
             if (filtered.length === 0) {
-                container.innerHTML = `
-                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-10 border border-dashed border-slate-300 dark:border-slate-700 text-center">
-                        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                            <i data-lucide="calendar-off" class="w-6 h-6"></i>
-                        </div>
-                        <h3 class="text-base font-bold text-slate-800 dark:text-slate-200">No hay alarmas en esta vista</h3>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-                            Usa el formulario de la izquierda para registrar un nuevo correo, turno o recordatorio hospitalario.
-                        </p>
-                    </div>
-                `;
-                lucide.createIcons();
+                container.innerHTML = `<div class="empty-box">No hay alarmas en esta vista.</div>`;
                 return;
             }
 
             container.innerHTML = filtered.map(alarm => {
                 const countdown = formatCountdown(alarm);
                 const readableDate = formatReadableDate(alarm.date);
+                const neonColor = alarm.color || '#00f5d4';
                 const advanceLabel = {
-                    '0': 'Hora exacta',
-                    '15': '15m antes',
-                    '30': '30m antes',
-                    '60': '1h antes',
-                    'daily': 'Diaria'
-                }[alarm.advance] || 'Hora exacta';
+                    '0': '',
+                    '15': '· 15m antes',
+                    '30': '· 30m antes',
+                    '60': '· 1h antes',
+                    'daily': '· Diaria'
+                }[alarm.advance] || '';
 
-                const cardOpacity = alarm.completed ? 'opacity-65' : (!alarm.enabled ? 'opacity-80' : '');
+                const cardClass = alarm.completed ? 'is-completed' : (!alarm.enabled ? 'is-paused' : '');
 
                 return `
-                    <div class="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-all overflow-hidden flex ${cardOpacity}">
-                        <!-- Franja lateral de color del hospital -->
-                        <div class="w-2 shrink-0" style="background-color: ${alarm.color || '#0d9488'}"></div>
-
-                        <div class="p-4 sm:p-5 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <!-- Info principal -->
-                            <div class="space-y-1.5 flex-1 min-w-0">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-bold text-white" style="background-color: ${alarm.color || '#0d9488'}">
-                                        ${alarm.hospital}
-                                    </span>
-                                    <span class="text-xs px-2 py-0.5 rounded-md ${countdown.badgeClass}">
-                                        ${countdown.text}
-                                    </span>
-                                    <span class="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                                        <i data-lucide="bell" class="w-3 h-3"></i> ${advanceLabel}
-                                    </span>
-                                </div>
-
-                                <h3 class="text-base font-bold text-slate-900 dark:text-white leading-snug ${alarm.completed ? 'line-through text-slate-500' : ''}">
-                                    ${alarm.title}
-                                </h3>
-
-                                ${alarm.notes ? `
-                                    <p class="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 rounded-lg border border-slate-100 dark:border-slate-800 line-clamp-2">
-                                        ${alarm.notes}
-                                    </p>
-                                ` : ''}
+                    <article class="alarm-card ${cardClass}" style="--card-neon: ${neonColor};">
+                        <div class="card-info">
+                            <div class="card-top">
+                                <span class="card-hospital">
+                                    <span class="hosp-dot" style="background-color: ${neonColor}; box-shadow: 0 0 8px ${neonColor};"></span>
+                                    ${escapeHtml(alarm.hospital)}
+                                </span>
+                                <span class="card-countdown ${countdown.cls} tabular-nums">${countdown.text}</span>
+                                ${advanceLabel ? `<span class="card-badge-mini">${advanceLabel}</span>` : ''}
+                                ${alarm.guardMode ? `<span class="card-badge-mini guard" title="Modo Guardia activo">· Guardia</span>` : ''}
+                                ${alarm.sound === 'custom' ? `<span class="card-badge-mini" title="Melodía personalizada">· Melodía</span>` : ''}
                             </div>
 
-                            <!-- Hora y Controles -->
-                            <div class="flex sm:flex-col items-center sm:items-end justify-between gap-3 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-800 shrink-0">
-                                <div class="text-left sm:text-right">
-                                    <div class="font-mono text-2xl font-bold text-slate-900 dark:text-white leading-none">
-                                        ${alarm.time}
-                                    </div>
-                                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
-                                        ${readableDate}
-                                    </div>
-                                </div>
+                            <h3 class="card-title ${alarm.completed ? 'done' : ''}">
+                                ${escapeHtml(alarm.title)}
+                            </h3>
 
-                                <!-- Botones de acción -->
-                                <div class="flex items-center gap-1.5">
-                                    <!-- Interruptor Activar/Desactivar -->
-                                    <button onclick="toggleAlarmEnabled('${alarm.id}')" title="${alarm.enabled ? 'Desactivar alarma' : 'Activar alarma'}"
-                                        class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 focus:outline-none ${alarm.enabled ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'}">
-                                        <div class="w-5 h-5 rounded-full bg-white shadow transform transition-transform duration-200 ${alarm.enabled ? 'translate-x-5' : 'translate-x-0'}"></div>
-                                    </button>
+                            ${alarm.notes ? `<p class="card-notes">${escapeHtml(alarm.notes)}</p>` : ''}
+                        </div>
 
-                                    <!-- Marcar como completada -->
-                                    <button onclick="toggleAlarmCompleted('${alarm.id}')" title="${alarm.completed ? 'Reabrir pendiente' : 'Marcar como hecha'}"
-                                        class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 transition">
-                                        <i data-lucide="check" class="w-4 h-4"></i>
-                                    </button>
+                        <div class="card-right">
+                            <div class="card-time-wrap tabular-nums">
+                                <div class="card-hour">${alarm.time}</div>
+                                <div class="card-date">${readableDate}</div>
+                            </div>
 
-                                    <!-- Editar -->
-                                    <button onclick="editAlarm('${alarm.id}')" title="Editar alarma"
-                                        class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition">
-                                        <i data-lucide="pencil" class="w-4 h-4"></i>
-                                    </button>
+                            <div class="card-actions">
+                                <button type="button" onclick="toggleAlarmEnabled('${alarm.id}')"
+                                        class="toggle ${alarm.enabled ? 'on' : ''}"
+                                        title="${alarm.enabled ? 'Pausar' : 'Activar'}">
+                                    <span class="toggle-knob"></span>
+                                </button>
 
-                                    <!-- Eliminar -->
-                                    <button onclick="deleteAlarm('${alarm.id}')" title="Eliminar alarma"
-                                        class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition">
-                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                    </button>
-                                </div>
+                                <button type="button" onclick="triggerTestAlarm('${alarm.id}')"
+                                        class="act-btn" title="Probar alarma ahora">
+                                    <i data-lucide="play" style="width:12px; height:12px;"></i>
+                                </button>
+
+                                <button type="button" onclick="toggleAlarmCompleted('${alarm.id}', event)"
+                                        class="act-btn done-btn" title="${alarm.completed ? 'Reabrir' : 'Marcar hecha'}">
+                                    <i data-lucide="check" style="width:13px; height:13px;"></i>
+                                </button>
+
+                                <button type="button" onclick="editAlarm('${alarm.id}')"
+                                        class="act-btn" title="Editar">
+                                    <i data-lucide="pencil" style="width:13px; height:13px;"></i>
+                                </button>
+
+                                <button type="button" onclick="deleteAlarm('${alarm.id}')"
+                                        class="act-btn del" title="Eliminar">
+                                    <i data-lucide="trash-2" style="width:13px; height:13px;"></i>
+                                </button>
                             </div>
                         </div>
-                    </div>
+                    </article>
                 `;
             }).join('');
 
+            bindMagneticSpotlights();
             lucide.createIcons();
         }
 
-        // ==========================================
-        // 9. EXPORTAR / IMPORTAR RESPALDO JSON Y TOASTS
-        // ==========================================
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ======================================================================
+        // 12. EXPORTAR / IMPORTAR JSON Y TOASTS
+        // ======================================================================
         function exportAlarms() {
             const dataStr = JSON.stringify(alarms, null, 2);
             const blob = new Blob([dataStr], { type: 'application/json' });
@@ -1305,7 +3059,7 @@
             a.download = `respaldo-multialarma-hospitalaria-${getTodayStr(0)}.json`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast('Respaldo JSON descargado', 'success');
+            showToast('Respaldo JSON descargado');
         }
 
         function importAlarms(event) {
@@ -1319,38 +3073,33 @@
                         alarms = imported;
                         saveAlarmsToStorage();
                         renderAlarms();
-                        showToast(`Se importaron ${alarms.length} alarmas correctamente`, 'success');
+                        showToast(`Importadas ${alarms.length} alarmas`);
                     } else {
-                        showToast('El archivo JSON no tiene un formato válido', 'error');
+                        showToast('Formato JSON inválido');
                     }
                 } catch (err) {
-                    showToast('Error al leer el archivo JSON', 'error');
+                    showToast('Error al leer archivo');
                 }
                 event.target.value = '';
             };
             reader.readAsText(file);
         }
 
-        function showToast(message, type = 'info') {
+        function showToast(message) {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
-            const colors = {
-                success: 'bg-emerald-600 text-white',
-                error: 'bg-rose-600 text-white',
-                info: 'bg-slate-800 dark:bg-slate-700 text-white'
-            };
-            toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all transform translate-y-2 opacity-0`;
+            toast.className = 'toast';
             toast.textContent = message;
             container.appendChild(toast);
 
             requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-2', 'opacity-0');
+                toast.classList.add('show');
             });
 
             setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 200);
+            }, 2600);
         }
     </script>
 </body>
